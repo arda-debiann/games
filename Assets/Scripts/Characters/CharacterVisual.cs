@@ -184,11 +184,16 @@ namespace Oyun
             var teamColor = f.Team == 0 ? new Color(0.2f, 0.6f, 1f, 0.55f) : new Color(1f, 0.2f, 0.2f, 0.55f);
             ring.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(teamColor);
 
-            // Kalkan küresi
+            // Kalkan: hazır efekt varsa ({Element}_Shield) onu, yoksa yarı saydam küre
             Color main = ElementInfo.MainColor(f.Element);
-            shield = Prim(PrimitiveType.Sphere, transform, new Vector3(0, 1.1f, 0), Vector3.one * 2.6f).transform;
-            var sc = main; sc.a = 0.3f;
-            shield.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(sc);
+            var shieldFx = VfxFactory.SpawnPrefab(f.Element + "_Shield", transform.position, transform.rotation, transform, float.PositiveInfinity);
+            if (shieldFx != null) shield = shieldFx.transform;
+            else
+            {
+                shield = Prim(PrimitiveType.Sphere, transform, new Vector3(0, 1.1f, 0), Vector3.one * 2.6f).transform;
+                var sc = main; sc.a = 0.3f;
+                shield.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(sc);
+            }
             shield.gameObject.SetActive(false);
 
             renderers = model.GetComponentsInChildren<Renderer>();

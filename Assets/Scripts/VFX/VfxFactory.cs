@@ -67,6 +67,34 @@ namespace Oyun
             return m;
         }
 
+        // ---------------- Hazır efekt prefabları (Asset Store paketlerinden) ----------------
+
+        static readonly Dictionary<string, GameObject> prefabCache = new Dictionary<string, GameObject>();
+
+        /// <summary>
+        /// Assets/Resources/Oyun/VFX/ içinde bu isimde prefab varsa onu kullanırız. İsimler:
+        /// {Element}_Projectile, {Element}_Impact, {Element}_Explosion, {Element}_Aura, {Element}_Shield,
+        /// Air_Tornado, MagicCircle, Heal. Element: Fire, Water, Earth, Air. Yoksa kodla üretilen efekte düşer.
+        /// </summary>
+        public static GameObject LoadPrefab(string name)
+        {
+            if (prefabCache.TryGetValue(name, out var p)) return p;
+            p = Resources.Load<GameObject>("Oyun/VFX/" + name);
+            prefabCache[name] = p;
+            return p;
+        }
+
+        public static GameObject SpawnPrefab(string name, Vector3 pos, Quaternion rot, Transform parent, float lifetime, float scale = 1f)
+        {
+            var prefab = LoadPrefab(name);
+            if (prefab == null) return null;
+            var go = Object.Instantiate(prefab, pos, rot, parent);
+            go.transform.localScale = prefab.transform.localScale * scale;
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            if (!float.IsInfinity(lifetime) && lifetime > 0f) Object.Destroy(go, lifetime);
+            return go;
+        }
+
         // ---------------- Temel yapıcı ----------------
 
         static ParticleSystem Make(string name, Vector3 pos, Transform parent, bool additive = true)
@@ -130,6 +158,9 @@ namespace Oyun
         /// <summary>Mermi gövdesi: parlak çekirdek + iz bırakan parçacıklar.</summary>
         public static GameObject ProjectileBody(Element e, Transform parent, float radius)
         {
+            var custom = SpawnPrefab(e + "_Projectile", parent.position, parent.rotation, parent, float.PositiveInfinity, Mathf.Max(0.6f, radius * 2f));
+            if (custom != null) return custom;
+
             var root = new GameObject("ProjectileVFX");
             root.transform.SetParent(parent, false);
 
@@ -188,6 +219,12 @@ namespace Oyun
         /// <summary>Patlama: parlak parlama + kıvılcımlar + duman. big=true ise yerde halka dalgası da çıkar.</summary>
         public static void Burst(Element e, Vector3 pos, float radius, bool big)
         {
+            var custom = SpawnPrefab(e + (big ? "_Explosion" : "_Impact"), pos, Quaternion.identity, null, 3f, Mathf.Max(0.5f, radius * (big ? 0.5f : 0.8f)));
+            if (custom != null)
+            {
+                if (big) { FlashLight(e, pos + Vector3.up, radius * 2.5f, 0.35f); }
+                return;
+            }
             var root = new GameObject("Burst_" + e);
             root.transform.position = pos;
 
@@ -263,6 +300,8 @@ namespace Oyun
         /// <summary>Karakterin çevresinde süreli parıltı (yanma, iyileşme).</summary>
         public static void Aura(Element e, Transform target, float duration, float radius)
         {
+            var custom = SpawnPrefab(e + "_Aura", target.position, target.rotation, target, duration, Mathf.Max(0.4f, radius));
+            if (custom != null) return;
             var ps = Make("Aura", target.position, target);
             ps.transform.localPosition = Vector3.up * 0.9f;
             var m = ps.main;
@@ -306,6 +345,8 @@ namespace Oyun
         /// <summary>Yerde "buraya düşecek" uyarı halkası.</summary>
         public static GameObject Telegraph(Element e, Vector3 pos, float radius, float duration)
         {
+            var custom = SpawnPrefab("MagicCircle", pos + Vector3.up * 0.05f, Quaternion.identity, null, duration + 0.5f, radius / 2f);
+            if (custom != null) return custom;
             var ps = Make("Telegraph", pos + Vector3.up * 0.05f, null);
             var m = ps.main;
             m.loop = true; m.startLifetime = 0.5f; m.startSpeed = 0f;
@@ -337,6 +378,8 @@ namespace Oyun
         /// <summary>Kasırga: dönen hortum.</summary>
         public static void Tornado(Element e, Vector3 pos, float radius, float duration)
         {
+            var custom = SpawnPrefab("Air_Tornado", pos, Quaternion.identity, null, duration + 1f, radius / 2f);
+            if (custom != null) return;
             var root = new GameObject("Tornado");
             root.transform.position = pos;
 
