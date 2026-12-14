@@ -129,7 +129,7 @@ namespace Oyun.EditorTools
             foreach (var prm in ps) if (prm.name == "Grounded") prm.defaultBool = true;
             ctrl.parameters = ps;
 
-            var idle = Pick(clips, new[] { "idle" }, new[] { "crouch", "sword", "gun", "pistol" });
+            var idle = Pick(clips, new[] { "idle_loop", "idle" }, new[] { "crouch", "sword", "gun", "pistol", "sit", "talk" });
             var walk = Pick(clips, new[] { "walk" }, new[] { "back", "left", "right", "crouch", "gun" });
             var run = Pick(clips, new[] { "run", "jog", "sprint" }, new[] { "back", "left", "right", "gun", "pistol" });
             var jump = Pick(clips, new[] { "jump_idle", "jump", "fall" }, new[] { "land", "start" });
