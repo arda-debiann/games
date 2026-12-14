@@ -5,8 +5,6 @@ namespace Oyun
     /// <summary>Yetenek türüne göre ne olacağını belirler. Yeni yetenek türü eklemek için buraya bir dal ekle.</summary>
     public static class SkillExecutor
     {
-        static readonly Vector3 CastHeight = new Vector3(0, 1.1f, 0);
-
         public static void Execute(Fighter caster, SkillDef s, Fighter target)
         {
             Vector3 origin = caster.transform.position;
@@ -15,8 +13,14 @@ namespace Oyun
             switch (s.Kind)
             {
                 case SkillKind.Projectile:
-                    Projectile.Launch(caster, s, origin + CastHeight + caster.Facing * 0.8f, caster.Facing);
+                {
+                    Vector3 muzzle = caster.Muzzle;
+                    Vector3 dir = caster.AimPoint - muzzle;
+                    // Nişan noktası çok yakında veya arkadaysa düz ileri at
+                    if (dir.sqrMagnitude < 1f || Vector3.Dot(dir, caster.Facing) < 0f) dir = caster.Facing;
+                    Projectile.Launch(caster, s, muzzle, dir.normalized);
                     break;
+                }
 
                 case SkillKind.SelfBurst:
                     VfxFactory.Burst(el, origin + Vector3.up * 0.2f, s.Radius, big: true);
@@ -26,8 +30,11 @@ namespace Oyun
 
                 case SkillKind.TargetArea:
                 {
-                    Vector3 pos = target != null ? target.transform.position : origin + caster.Facing * 6f;
-                    pos.y = 0f;
+                    // Nişangâhın gösterdiği yere düşer (menzil sınırı ile)
+                    Vector3 pos = caster.AimPoint;
+                    Vector3 flat = pos - origin; flat.y = 0;
+                    if (flat.magnitude > s.Range) pos = origin + flat.normalized * s.Range;
+                    pos.y = GroundHeight(pos);
                     DelayedArea.Spawn(caster, s, pos);
                     break;
                 }
@@ -65,6 +72,15 @@ namespace Oyun
                     caster.StartCoroutine(DashHits(caster, s));
                     break;
             }
+        }
+
+        /// <summary>Verilen noktanın altındaki zeminin yüksekliği (platform üstünde de doğru çalışsın diye).</summary>
+        public static float GroundHeight(Vector3 p)
+        {
+            if (Physics.Raycast(new Vector3(p.x, 30f, p.z), Vector3.down, out var hit, 60f, ~0, QueryTriggerInteraction.Ignore)
+                && hit.collider.GetComponent<Fighter>() == null)
+                return hit.point.y;
+            return 0f;
         }
 
         static System.Collections.IEnumerator DashHits(Fighter caster, SkillDef s)

@@ -15,16 +15,33 @@ Oyun tasarımı: [Docs/OyunTasarimi.md](Docs/OyunTasarimi.md)
 **Plan B:** Otomatik kurulum hata verirse Unity Hub'da **New Project > Universal 3D** şablonuyla boş bir proje aç,
 bu depodaki `Assets/Scripts` klasörünü o projenin `Assets` klasörüne kopyala ve Play'e bas.
 
-## Kontroller
+## Kontroller (omuz üstü nişancı tarzı)
 
-| | Telefon | Bilgisayar (test) |
+| | Telefon | Bilgisayar |
 |---|---|---|
 | Yürüme | Sol alttaki joystick | WASD / ok tuşları |
-| Temel saldırı | Büyük düğme | J veya 1 |
-| Özel yetenek | Sol düğme | K veya 2 |
-| Ulti | Üst düğme | L veya 3 |
+| Etrafa bakma / nişan | Ekranın sağ tarafında parmağı kaydır | Fare (oyuna tıklayınca fare kilitlenir, Esc bırakır) |
+| Temel saldırı | Büyük düğme (basılı tut = seri atış) | Sol tık (basılı tut) / J / 1 |
+| Özel yetenek | Sol düğme | Sağ tık / E / K / 2 |
+| Ulti | Üst düğme | Q / L / 3 |
+| Zıplama | ▲ düğmesi | Boşluk |
 
+Ortadaki nişangâh rakibin üstüne gelince kırmızı olur, vurunca X işareti çıkar.
 Sağ üstteki **Kalite** düğmesi efektleri azaltır (zayıf ekran kartı / eski telefon için).
+
+## Gerçek modeller, animasyonlar ve dokular (CC0, ücretsiz)
+
+Oyun şu klasörlerde dosya bulursa onları kullanır, bulamazsa geçici görünüme döner:
+
+| Ne | Nereye | Not |
+|---|---|---|
+| Karakter modeli (FBX, insansı iskelet) | `Assets/ThirdParty/Characters/` | Adında fire/water/earth/air geçerse o elementin olur |
+| Animasyonlar (FBX) | `Assets/ThirdParty/Animations/` | idle, run, jump, punch/spell, hit, death isimlerinden tanınır |
+| Zemin dokuları | `Assets/Resources/Oyun/Textures/` | `grass_diff`, `grass_nor`, `dirt_diff`, `dirt_nor`, `rock_diff`, `rock_nor` |
+| Gökyüzü (HDRI) | `Assets/Resources/Oyun/Sky` | Panorama doku |
+| Kaya modeli | `Assets/Resources/Oyun/Props/Rock` | yoksa kodla kaya üretilir |
+
+Modelleri koyduktan sonra menüden **OYUN > Karakter Modellerini Hazırla**'ya tıkla.
 
 ## Kod yapısı
 

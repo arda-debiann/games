@@ -24,8 +24,19 @@ namespace Oyun
         public bool CanAct { get; set; } = true; // geri sayım sırasında kapalı
         public Vector3 Facing { get; private set; } = Vector3.forward;
 
+        /// <summary>Nişan alınan dünya noktası. Oyuncuda nişangâhın gösterdiği yer, botta rakibin gövdesi.</summary>
+        public Vector3 AimPoint { get; set; }
+        /// <summary>true ise karakter her zaman nişan yönüne bakar (omuz üstü nişancı kontrolü).</summary>
+        public bool FaceAim { get; set; }
+        /// <summary>Mermilerin çıktığı nokta (sağ el hizası).</summary>
+        public Vector3 Muzzle => transform.position + Vector3.up * 1.35f + transform.right * 0.45f + Facing * 0.6f;
+
+        /// <summary>Herhangi bir savaşçı hasar aldığında: (saldıran, hasar alan, miktar). Arayüzdeki vuruş işareti için.</summary>
+        public static event Action<Fighter, Fighter, float> AnyHit;
+
         public event Action<Fighter, float> Damaged;
         public event Action<Fighter> Died;
+        public event Action<Fighter, int> SkillUsed;
 
         CharacterController controller;
         readonly float[] cooldowns = new float[3];
@@ -49,6 +60,8 @@ namespace Oyun
             controller.height = 2f;
             controller.radius = 0.5f;
             controller.center = new Vector3(0, 1f, 0);
+            controller.stepOffset = 0.45f;
+            controller.slopeLimit = 50f;
             visual = CharacterVisual.Build(this);
         }
 
@@ -65,6 +78,8 @@ namespace Oyun
             Health = MaxHealth;
             for (int i = 0; i < cooldowns.Length; i++) cooldowns[i] = 0f;
             externalVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+            AimPoint = position + facing * 10f + Vector3.up;
             slowTimer = stunTimer = burnTimer = shieldTimer = dashTimer = 0f;
             visual.SetShield(false);
             visual.SetDead(false);
@@ -95,18 +110,15 @@ namespace Oyun
             if (IsDead || !CanAct || IsStunned || index < 0 || index >= Skills.Length) return false;
             if (cooldowns[index] > 0f) return false;
 
-            var target = FindNearestEnemy();
-            if (target != null)
-            {
-                Vector3 to = target.transform.position - transform.position;
-                to.y = 0;
-                if (to.sqrMagnitude > 0.01f) Facing = to.normalized;
-            }
+            Vector3 to = AimPoint - transform.position;
+            to.y = 0;
+            if (to.sqrMagnitude > 0.01f) Facing = to.normalized;
             transform.rotation = Quaternion.LookRotation(Facing);
 
             cooldowns[index] = Skills[index].Cooldown;
-            SkillExecutor.Execute(this, Skills[index], target);
+            SkillExecutor.Execute(this, Skills[index], FindNearestEnemy());
             visual.PlayCast();
+            SkillUsed?.Invoke(this, index);
             return true;
         }
 
@@ -123,7 +135,16 @@ namespace Oyun
             {
                 float speed = CharacterRoster.MoveSpeed(Element) * (slowTimer > 0 ? slowFactor : 1f);
                 velocity = moveInput * speed;
-                if (moveInput.sqrMagnitude > 0.01f)
+                if (FaceAim)
+                {
+                    Vector3 aim = AimPoint - transform.position; aim.y = 0;
+                    if (aim.sqrMagnitude > 0.25f)
+                    {
+                        Facing = aim.normalized;
+                        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(Facing), 20f * dt);
+                    }
+                }
+                else if (moveInput.sqrMagnitude > 0.01f)
                 {
                     Facing = moveInput.normalized;
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(Facing), 15f * dt);
@@ -135,10 +156,12 @@ namespace Oyun
             externalVelocity = Vector3.Lerp(externalVelocity, Vector3.zero, decay * dt);
             dashTimer -= dt;
 
-            verticalVelocity = controller.isGrounded ? -1f : verticalVelocity - 20f * dt;
+            if (controller.isGrounded && verticalVelocity < 0f) verticalVelocity = -1f;
+            else verticalVelocity -= 22f * dt;
             velocity.y = verticalVelocity;
             controller.Move(velocity * dt);
-            visual.SetRunning(moveInput.sqrMagnitude > 0.01f && CanAct && !IsStunned);
+            bool canMove = CanAct && !IsStunned;
+            visual.SetMotion(canMove ? moveInput.magnitude : 0f, controller.isGrounded, transform.InverseTransformDirection(moveInput));
         }
 
         void TickStatus(float dt)
@@ -170,6 +193,7 @@ namespace Oyun
             float dmg = baseDamage * ElementInfo.DamageMultiplier(sourceElement, Element) * CharacterRoster.Armor(Element) * shieldFactor;
             Health = Mathf.Max(0f, Health - dmg);
             Damaged?.Invoke(this, dmg);
+            if (attacker != null) AnyHit?.Invoke(attacker, this, dmg);
             if (showPopup)
             {
                 visual.FlashHit();
@@ -184,6 +208,14 @@ namespace Oyun
             burnTimer = 0f;
             visual.SetDead(true);
             Died?.Invoke(this);
+        }
+
+        public bool IsGrounded => controller != null && controller.isGrounded;
+
+        public void Jump()
+        {
+            if (IsDead || !CanAct || IsStunned || !controller.isGrounded) return;
+            verticalVelocity = 8.5f;
         }
 
         public void Heal(float amount)

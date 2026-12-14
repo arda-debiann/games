@@ -10,6 +10,9 @@ namespace Oyun
         Vector3 dir;
         float life = 2.5f;
         Transform vfx;
+        float riseTimer;           // Toprak: kaya önce yerden kalkar, sonra fırlar
+        Vector3 riseFrom, riseTo;
+        const float RiseTime = 0.16f;
 
         public static void Launch(Fighter owner, SkillDef skill, Vector3 pos, Vector3 dir)
         {
@@ -21,11 +24,34 @@ namespace Oyun
             p.skill = skill;
             p.dir = dir.normalized;
             p.vfx = VfxFactory.ProjectileBody(owner.Element, go.transform, skill.Radius).transform;
-            VfxFactory.Burst(owner.Element, pos, 0.5f, big: false); // namlu parlaması
+            if (owner.Element == Element.Earth)
+            {
+                // Kaya yerden kopar: önce zeminde toz, sonra el hizasına yükselir
+                p.riseTo = pos;
+                p.riseFrom = new Vector3(pos.x, SkillExecutor.GroundHeight(pos) - 0.4f, pos.z);
+                p.riseTimer = RiseTime;
+                go.transform.position = p.riseFrom;
+                VfxFactory.Burst(Element.Earth, new Vector3(pos.x, p.riseFrom.y + 0.4f, pos.z), 0.7f, big: false);
+            }
+            else
+            {
+                VfxFactory.Burst(owner.Element, pos, 0.5f, big: false); // namlu parlaması
+            }
         }
 
         void Update()
         {
+            if (owner == null) { Destroy(gameObject); return; }
+            if (riseTimer > 0f)
+            {
+                riseTimer -= Time.deltaTime;
+                float k = 1f - Mathf.Clamp01(riseTimer / RiseTime);
+                transform.position = Vector3.Lerp(riseFrom, riseTo, 1f - (1f - k) * (1f - k));
+                if (riseTimer > 0f) return;
+                // yükselirken nişan hedefi değişmiş olabilir: yönü tazele
+                Vector3 d = owner.AimPoint - transform.position;
+                if (d.sqrMagnitude > 1f && Vector3.Dot(d, dir) > 0f) dir = d.normalized;
+            }
             float step = skill.Speed * Time.deltaTime;
             Vector3 next = transform.position + dir * step;
 

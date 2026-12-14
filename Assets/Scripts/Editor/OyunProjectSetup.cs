@@ -106,6 +106,10 @@ namespace Oyun.EditorTools
                 "Universal Render Pipeline/Unlit",
                 "Universal Render Pipeline/Particles/Unlit",
                 "Sprites/Default",
+                "Skybox/Procedural",
+                "Universal Render Pipeline/Terrain/Lit",
+                "Skybox/Panoramic",
+                "Skybox/Cubemap",
             };
             var gs = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
             if (gs == null) return;

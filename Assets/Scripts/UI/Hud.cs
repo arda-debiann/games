@@ -8,7 +8,15 @@ namespace Oyun
     public class Hud : MonoBehaviour
     {
         public VirtualJoystick Joystick { get; private set; }
+        public LookArea Look { get; private set; }
+        public SkillButton JumpButton { get; private set; }
         public readonly SkillButton[] SkillButtons = new SkillButton[3];
+
+        RectTransform crosshair;
+        Image[] crossLines = new Image[4];
+        Image hitMarker;
+        float crossSpread, hitMarkerTimer;
+        Fighter trackedPlayer;
 
         Canvas canvas;
         RectTransform battleRoot, selectRoot, resultRoot;
@@ -34,8 +42,10 @@ namespace Oyun
         {
             var root = canvas.transform;
             battleRoot = Ui.Stretch("Battle", root);
+            BuildLookArea();
             BuildTopBar();
             BuildJoystick();
+            BuildCrosshair();
             BuildSkillButtons();
             bigText = Ui.Text("BigText", battleRoot, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(1200, 200), "", 130);
             bigText.fontStyle = FontStyle.Bold;
@@ -77,7 +87,7 @@ namespace Oyun
             // Ekranın sol yarısı dokunma alanı
             var area = Ui.Image("JoystickArea", battleRoot, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0));
             var rt = area.rectTransform;
-            rt.anchorMin = Vector2.zero; rt.anchorMax = new Vector2(0.5f, 0.75f);
+            rt.anchorMin = Vector2.zero; rt.anchorMax = new Vector2(0.4f, 0.7f);
             rt.offsetMin = rt.offsetMax = Vector2.zero;
 
             var bg = Ui.Image("Base", rt, Vector2.zero, new Vector2(260, 260), new Vector2(260, 260), new Color(1, 1, 1, 0.18f), Ui.Circle);
@@ -90,10 +100,62 @@ namespace Oyun
             Joystick.Knob = knob.rectTransform;
         }
 
+        void BuildLookArea()
+        {
+            var area = Ui.Image("LookArea", battleRoot, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0));
+            var rt = area.rectTransform;
+            rt.anchorMin = new Vector2(0.4f, 0f); rt.anchorMax = new Vector2(1f, 0.85f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            Look = area.gameObject.AddComponent<LookArea>();
+        }
+
+        void BuildCrosshair()
+        {
+            crosshair = Ui.Rect("Crosshair", battleRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80, 80));
+            var dot = Ui.Image("Dot", crosshair, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8, 8), Color.white, Ui.Circle);
+            dot.raycastTarget = false;
+            Vector2[] dirs = { Vector2.up, Vector2.down, Vector2.left, Vector2.right };
+            for (int i = 0; i < 4; i++)
+            {
+                var size = i < 2 ? new Vector2(4, 18) : new Vector2(18, 4);
+                crossLines[i] = Ui.Image("Line" + i, crosshair, new Vector2(0.5f, 0.5f), dirs[i] * 16, size, new Color(1, 1, 1, 0.9f));
+                crossLines[i].raycastTarget = false;
+                crossLines[i].gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.5f);
+            }
+            // Vuruş işareti (X şeklinde): mermi rakibe değince görünür
+            var hm = Ui.Rect("HitMarker", crosshair, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(60, 60));
+            hitMarker = Ui.Image("A", hm, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 46), Color.white);
+            var b = Ui.Image("B", hitMarker.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 46), Color.white);
+            hitMarker.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            b.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+            hitMarker.raycastTarget = b.raycastTarget = false;
+            hitMarker.gameObject.SetActive(false);
+            Fighter.AnyHit += OnAnyHit;
+        }
+
+        void OnDestroy() => Fighter.AnyHit -= OnAnyHit;
+
+        void OnAnyHit(Fighter attacker, Fighter victim, float dmg)
+        {
+            if (attacker != trackedPlayer || hitMarker == null) return;
+            hitMarkerTimer = 0.18f;
+            hitMarker.color = victim.IsDead ? new Color(1f, 0.25f, 0.2f) : Color.white;
+        }
+
+        /// <summary>Atış yapınca nişangâh açılır.</summary>
+        public void KickCrosshair(float amount) => crossSpread = Mathf.Min(crossSpread + amount, 30f);
+
+        /// <summary>Nişangâh rakibin üstündeyse kırmızı olur.</summary>
+        public void SetCrosshairOnEnemy(bool on)
+        {
+            var c = on ? new Color(1f, 0.3f, 0.25f, 0.95f) : new Color(1, 1, 1, 0.9f);
+            foreach (var l in crossLines) l.color = c;
+        }
+
         void BuildSkillButtons()
         {
-            Vector2[] pos = { new Vector2(-230, 220), new Vector2(-440, 150), new Vector2(-270, 420) };
-            float[] size = { 220, 160, 170 };
+            Vector2[] pos = { new Vector2(-230, 250), new Vector2(-450, 170), new Vector2(-290, 470) };
+            float[] size = { 230, 160, 170 };
             for (int i = 0; i < 3; i++)
             {
                 var icon = Ui.Image("Skill" + (i + 1), battleRoot, new Vector2(1, 0), pos[i], Vector2.one * size[i], Color.white, Ui.Circle);
@@ -114,6 +176,16 @@ namespace Oyun
                 b.Icon = icon; b.CooldownFill = cd; b.Label = label; b.CooldownText = cdText;
                 SkillButtons[i] = b;
             }
+
+            // Zıplama düğmesi
+            var j = Ui.Image("Jump", battleRoot, new Vector2(1, 0), new Vector2(-470, 380), Vector2.one * 120, new Color(1, 1, 1, 0.55f), Ui.Circle);
+            Ui.Text("Label", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 120), "▲", 56);
+            var jcd = Ui.Image("Cooldown", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 120, new Color(0, 0, 0, 0), Ui.Circle);
+            jcd.type = Image.Type.Filled; jcd.raycastTarget = false;
+            JumpButton = j.gameObject.AddComponent<SkillButton>();
+            JumpButton.Icon = j; JumpButton.CooldownFill = jcd;
+            JumpButton.Label = Ui.Text("Name", j.transform, new Vector2(0.5f, 0), new Vector2(0, -20), new Vector2(200, 40), "Zıpla", 26);
+            JumpButton.CooldownText = Ui.Text("Cd", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), "", 10);
         }
 
         void BuildSelect()
@@ -169,6 +241,7 @@ namespace Oyun
             selectRoot.gameObject.SetActive(false);
             resultRoot.gameObject.SetActive(false);
             battleRoot.gameObject.SetActive(true);
+            trackedPlayer = player;
             playerName.text = $"{ElementInfo.HeroName(player.Element)} ({ElementInfo.ElementName(player.Element)})  SEN";
             enemyName.text = $"BOT  {ElementInfo.HeroName(enemy.Element)} ({ElementInfo.ElementName(enemy.Element)})";
             for (int i = 0; i < 3; i++)
@@ -216,6 +289,18 @@ namespace Oyun
 
         void Update()
         {
+            if (crosshair != null)
+            {
+                crossSpread = Mathf.Lerp(crossSpread, 0f, Time.deltaTime * 10f);
+                Vector2[] dirs = { Vector2.up, Vector2.down, Vector2.left, Vector2.right };
+                for (int i = 0; i < 4; i++) crossLines[i].rectTransform.anchoredPosition = dirs[i] * (16 + crossSpread);
+                if (hitMarkerTimer > 0f)
+                {
+                    hitMarkerTimer -= Time.deltaTime;
+                    hitMarker.gameObject.SetActive(hitMarkerTimer > 0f);
+                }
+            }
+
             if (bigTextTimer > 0f)
             {
                 bigTextTimer -= Time.deltaTime;

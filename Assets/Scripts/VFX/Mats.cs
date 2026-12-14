@@ -30,6 +30,35 @@ namespace Oyun
             return m;
         }
 
+        /// <summary>
+        /// Dokulu malzeme. Assets/Resources/Oyun/Textures/ içinde "{name}_diff" (renk) ve isteğe bağlı "{name}_nor" (normal map)
+        /// varsa onları kullanır, yoksa düz renge düşer. Poly Haven dokuları bu isimlerle konur.
+        /// </summary>
+        public static Material Textured(string name, Color fallback, float tiling, float smoothness = 0.25f)
+        {
+            string key = $"X{name}{tiling}";
+            if (cache.TryGetValue(key, out var m)) return m;
+            var diff = Resources.Load<Texture2D>("Oyun/Textures/" + name + "_diff");
+            if (diff == null) { m = Lit(fallback, smoothness); cache[key] = m; return m; }
+
+            m = new Material(LitShader) { name = "Tex_" + name };
+            m.SetTexture("_BaseMap", diff);
+            m.SetTexture("_MainTex", diff);
+            m.SetColor("_BaseColor", Color.white);
+            m.SetTextureScale("_BaseMap", Vector2.one * tiling);
+            m.SetTextureScale("_MainTex", Vector2.one * tiling);
+            m.SetFloat("_Smoothness", smoothness);
+            var nor = Resources.Load<Texture2D>("Oyun/Textures/" + name + "_nor");
+            if (nor != null)
+            {
+                m.SetTexture("_BumpMap", nor);
+                m.SetFloat("_BumpScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            cache[key] = m;
+            return m;
+        }
+
         public static Material Transparent(Color color)
         {
             string key = $"T{color}";

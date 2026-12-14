@@ -9,6 +9,12 @@ namespace Oyun
     public class CharacterVisual : MonoBehaviour
     {
         Transform model;       // sallanma/eğilme için
+        Animator animator;     // gerçek model varsa
+        Fighter fighter;
+        Transform hpBar, hpFill;
+        float lastHp = -1f;
+        bool grounded = true;
+        Vector3 localMove;
         Transform shield;
         GameObject stunFx;
         Renderer[] renderers;
@@ -26,12 +32,16 @@ namespace Oyun
 
         void Create(Fighter f)
         {
+            fighter = f;
             Element e = f.Element;
             Color main = ElementInfo.MainColor(e);
             Color glow = ElementInfo.GlowColor(e);
 
             model = new GameObject("Model").transform;
             model.SetParent(transform, false);
+
+            if (f.Team != 0) BuildOverheadBar();
+            if (TryLoadRealModel(f)) { CommonExtras(f); return; }
 
             // Gövde
             var body = Prim(PrimitiveType.Capsule, model, new Vector3(0, 1f, 0), new Vector3(0.8f, 0.75f, 0.8f));
@@ -76,12 +86,88 @@ namespace Oyun
                     break;
             }
 
+            CommonExtras(f);
+        }
+
+        // ---------------- Gerçek model (Resources/Oyun/Characters) ----------------
+
+        /// <summary>
+        /// "OYUN > Karakter Modellerini Hazırla" menüsünün ürettiği prefabı yükler:
+        /// önce elemente özel (Fire/Water/Earth/Air), yoksa ortak "Hero".
+        /// </summary>
+        bool TryLoadRealModel(Fighter f)
+        {
+            var prefab = Resources.Load<GameObject>("Oyun/Characters/" + f.Element)
+                      ?? Resources.Load<GameObject>("Oyun/Characters/Hero");
+            if (prefab == null) return false;
+
+            var inst = Instantiate(prefab, model);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
+
+            // Boyu ~1.85 m olacak şekilde ölçekle
+            var rends = inst.GetComponentsInChildren<Renderer>();
+            if (rends.Length > 0)
+            {
+                Bounds b = rends[0].bounds;
+                foreach (var r in rends) b.Encapsulate(r.bounds);
+                if (b.size.y > 0.01f) inst.transform.localScale *= 1.85f / b.size.y;
+            }
+
+            animator = inst.GetComponentInChildren<Animator>();
+            if (animator != null) animator.applyRootMotion = false;
+
+            // Elemente göre kıyafet tonu (hafif) ve ellere element efekti
+            Color main = ElementInfo.MainColor(f.Element);
+            foreach (var r in inst.GetComponentsInChildren<Renderer>())
+            {
+                if (r is ParticleSystemRenderer) continue;
+                foreach (var m in r.materials) // kopya malzeme (diğer karakterler etkilenmesin)
+                {
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.Lerp(m.GetColor("_BaseColor"), main, 0.25f));
+                    if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", main * 0.05f); }
+                }
+            }
+            Transform handL = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+            Transform handR = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+            if (handL != null) HandFx(f.Element, handL);
+            if (handR != null) HandFx(f.Element, handR);
+            return true;
+        }
+
+        void BuildOverheadBar()
+        {
+            hpBar = new GameObject("HpBar").transform;
+            hpBar.SetParent(transform, false);
+            hpBar.localPosition = new Vector3(0, 2.45f, 0);
+            var bg = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(bg.GetComponent<Collider>());
+            bg.transform.SetParent(hpBar, false);
+            bg.transform.localScale = new Vector3(1.3f, 0.13f, 1f);
+            bg.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(new Color(0, 0, 0, 0.6f));
+            var pivot = new GameObject("FillPivot").transform;
+            pivot.SetParent(hpBar, false);
+            pivot.localPosition = new Vector3(-0.62f, 0, -0.01f);
+            var fill = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(fill.GetComponent<Collider>());
+            fill.transform.SetParent(pivot, false);
+            fill.transform.localPosition = new Vector3(0.62f, 0, 0);
+            fill.transform.localScale = new Vector3(1.24f, 0.09f, 1f);
+            fill.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(new Color(0.95f, 0.2f, 0.15f, 0.95f));
+            hpFill = pivot;
+            foreach (var r in hpBar.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        void CommonExtras(Fighter f)
+        {
             // Takım halkası (ayak altında): mavi = sen, kırmızı = rakip
             var ring = Prim(PrimitiveType.Cylinder, transform, new Vector3(0, 0.02f, 0), new Vector3(1.4f, 0.01f, 1.4f));
             var teamColor = f.Team == 0 ? new Color(0.2f, 0.6f, 1f, 0.55f) : new Color(1f, 0.2f, 0.2f, 0.55f);
             ring.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(teamColor);
 
             // Kalkan küresi
+            Color main = ElementInfo.MainColor(f.Element);
             shield = Prim(PrimitiveType.Sphere, transform, new Vector3(0, 1.1f, 0), Vector3.one * 2.6f).transform;
             var sc = main; sc.a = 0.3f;
             shield.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(sc);
@@ -123,9 +209,29 @@ namespace Oyun
             ps.Play();
         }
 
-        public void SetRunning(bool r) => running = r;
-        public void PlayCast() => castPunch = 1f;
-        public void FlashHit() => hitFlash = 1f;
+        public void SetMotion(float amount01, bool isGrounded, Vector3 localDir)
+        {
+            running = amount01 > 0.1f;
+            grounded = isGrounded;
+            localMove = localDir;
+            if (animator != null)
+            {
+                animator.SetFloat("Speed", amount01, 0.1f, Time.deltaTime);
+                animator.SetBool("Grounded", isGrounded);
+            }
+        }
+
+        public void PlayCast()
+        {
+            castPunch = 1f;
+            if (animator != null) animator.SetTrigger("Attack");
+        }
+
+        public void FlashHit()
+        {
+            hitFlash = 1f;
+            if (animator != null) animator.SetTrigger("Hit");
+        }
         public void SetShield(bool on) { if (shield != null) shield.gameObject.SetActive(on); }
 
         public void SetStunned(bool on)
@@ -152,6 +258,7 @@ namespace Oyun
         public void SetDead(bool d)
         {
             dead = d;
+            if (animator != null) animator.SetBool("Dead", d);
             deadT = 0f;
             if (!d && model != null) model.localRotation = Quaternion.identity;
             if (d) { SetShield(false); SetStunned(false); }
@@ -161,6 +268,23 @@ namespace Oyun
         {
             if (model == null) return;
             float dt = Time.deltaTime;
+
+            // Rakibin kafasındaki can barı: kameraya dönük
+            if (hpBar != null && fighter != null)
+            {
+                var cam = Camera.main;
+                if (cam != null) hpBar.rotation = cam.transform.rotation;
+                float k = fighter.Health / fighter.MaxHealth;
+                if (!Mathf.Approximately(k, lastHp)) { lastHp = k; hpFill.localScale = new Vector3(Mathf.Max(0.001f, k), 1, 1); }
+                hpBar.gameObject.SetActive(!dead);
+            }
+
+            if (animator != null)
+            {
+                // Gerçek modelde animasyonlar işi yapar; sadece vurulma parlaması ve öne eğilme kalsın
+                castPunch = Mathf.MoveTowards(castPunch, 0f, dt * 5f);
+                return;
+            }
 
             if (dead)
             {

@@ -53,12 +53,13 @@ Her karakterin 3 yeteneği var: **1) temel saldırı**, **2) özel yetenek**, **
 | Rüzgar Atılımı | Baktığı yöne hızla atılır (kaçmak/yaklaşmak için) | 4 sn |
 | Kasırga | Rakibin yerinde kasırga, rakibi merkeze çeker ve hasar verir | 11 sn |
 
-## 4. Kontroller (mobil)
+## 4. Kamera ve kontroller (omuz üstü nişancı tarzı)
 
-- **Sol alt:** sanal joystick ile yürüme.
-- **Sağ alt:** 3 yetenek düğmesi. Düğmenin üstündeki gölge bekleme süresini gösterir.
-- **Otomatik nişan:** yetenekler en yakın rakibe doğru atılır (mobilde nişan almak zor olduğu için) **(tahmin; ileride sürükleyerek nişan eklenebilir)**.
-- Bilgisayarda test için: **WASD / ok tuşları** yürüme, **J, K, L** (veya 1, 2, 3) yetenekler.
+- **Kamera:** karakterin arkasında, hafif sağ omzunun üstünde (FPS değil, karakter görünür).
+- **Nişan:** ekranın ortasında nişangâh var. Yetenekler nişangâhın gösterdiği yere gider. Meteor ve kasırga nişangâhın gösterdiği yere düşer.
+- **Telefon:** sol alt joystick ile yürüme, ekranın sağ tarafında parmak kaydırarak bakma, sağ altta 3 yetenek + zıplama düğmesi.
+- **Bilgisayar:** WASD yürüme, fare ile bakma, sol tık temel saldırı, sağ tık özel yetenek, Q ulti, boşluk zıplama.
+- **Arena:** açık çimenlik bir vadi, etrafı tepelerle çevrili, siper olarak kaya kümeleri.
 
 ## 5. Maç akışı
 

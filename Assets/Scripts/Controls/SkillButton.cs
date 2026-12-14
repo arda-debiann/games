@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Oyun
 {
     /// <summary>Yetenek düğmesi. Basıldığı an yeteneği kullanır; üstündeki koyu dolgu bekleme süresini gösterir.</summary>
-    public class SkillButton : MonoBehaviour, IPointerDownHandler
+    public class SkillButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         public Image Icon;
         public Image CooldownFill;   // Filled tipinde
@@ -14,8 +14,15 @@ namespace Oyun
         public Text CooldownText;
         public Action Pressed;
 
+        /// <summary>Parmak düğmenin üstünde mi (basılı tutunca seri atış için).</summary>
+        public bool Held { get; private set; }
+
+        public void OnPointerUp(PointerEventData e) => Held = false;
+        void OnDisable() => Held = false;
+
         public void OnPointerDown(PointerEventData e)
         {
+            Held = true;
             Pressed?.Invoke();
             transform.localScale = Vector3.one * 0.9f;
         }
