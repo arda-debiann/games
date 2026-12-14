@@ -10,6 +10,8 @@ namespace Oyun
     {
         Transform model;       // sallanma/eğilme için
         Animator animator;     // gerçek model varsa
+        Transform realModel;
+        int facingCheckFrames = 3; // model ters bakıyorsa ilk karelerde düzelt
         Fighter fighter;
         Transform hpBar, hpFill;
         float lastHp = -1f;
@@ -102,6 +104,7 @@ namespace Oyun
             if (prefab == null) return false;
 
             var inst = Instantiate(prefab, model);
+            realModel = inst.transform;
             inst.transform.localPosition = Vector3.zero;
             inst.transform.localRotation = Quaternion.identity;
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
@@ -134,6 +137,21 @@ namespace Oyun
             if (handL != null) HandFx(f.Element, handL);
             if (handR != null) HandFx(f.Element, handR);
             return true;
+        }
+
+        /// <summary>
+        /// Bazı modeller (Blender'dan gelenler) ters yöne bakar. Animator'ün gövde yönünü karakterin yönüyle karşılaştırıp
+        /// modeli 90°'lik adımlarla döndürür: karakter her zaman baktığı/nişan aldığı yöne dönük olur.
+        /// </summary>
+        void FixModelFacing()
+        {
+            if (realModel == null || animator == null || !animator.isHuman) return;
+            Vector3 body = animator.bodyRotation * Vector3.forward;
+            body.y = 0f;
+            if (body.sqrMagnitude < 0.01f) return;
+            float angle = Vector3.SignedAngle(body.normalized, transform.forward, Vector3.up);
+            float snapped = Mathf.Round(angle / 90f) * 90f;
+            if (Mathf.Abs(snapped) > 1f) realModel.Rotate(0f, snapped, 0f, Space.World);
         }
 
         void BuildOverheadBar()
@@ -278,6 +296,8 @@ namespace Oyun
                 if (!Mathf.Approximately(k, lastHp)) { lastHp = k; hpFill.localScale = new Vector3(Mathf.Max(0.001f, k), 1, 1); }
                 hpBar.gameObject.SetActive(!dead);
             }
+
+            if (animator != null && facingCheckFrames > 0 && --facingCheckFrames == 0) FixModelFacing();
 
             if (animator != null)
             {
