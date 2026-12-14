@@ -1,0 +1,227 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Oyun
+{
+    /// <summary>Oyun içi arayüz: can barları, süre, joystick, yetenek düğmeleri, karakter seçimi ve sonuç ekranı.</summary>
+    public class Hud : MonoBehaviour
+    {
+        public VirtualJoystick Joystick { get; private set; }
+        public readonly SkillButton[] SkillButtons = new SkillButton[3];
+
+        Canvas canvas;
+        RectTransform battleRoot, selectRoot, resultRoot;
+        Image playerHp, enemyHp, playerHpLag, enemyHpLag;
+        Text playerName, enemyName, timerText, scoreText, bigText, resultText, qualityLabel;
+        float bigTextTimer;
+
+        public Action<Element> CharacterChosen;
+        public Action PlayAgain;
+        public Action ChangeCharacter;
+        public Action ToggleQuality;
+
+        public static Hud Create()
+        {
+            var canvas = Ui.CreateCanvas();
+            var hud = canvas.gameObject.AddComponent<Hud>();
+            hud.canvas = canvas;
+            hud.Build();
+            return hud;
+        }
+
+        void Build()
+        {
+            var root = canvas.transform;
+            battleRoot = Ui.Stretch("Battle", root);
+            BuildTopBar();
+            BuildJoystick();
+            BuildSkillButtons();
+            bigText = Ui.Text("BigText", battleRoot, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(1200, 200), "", 130);
+            bigText.fontStyle = FontStyle.Bold;
+
+            var q = Ui.Button("Quality", root, new Vector2(1, 1), new Vector2(-120, -150), new Vector2(200, 70), "", new Color(0, 0, 0, 0.45f), () => ToggleQuality?.Invoke(), 28);
+            qualityLabel = q.GetComponentInChildren<Text>();
+
+            BuildSelect();
+            BuildResult();
+        }
+
+        void BuildTopBar()
+        {
+            Bar(new Vector2(0, 1), new Vector2(380, -60), out playerHp, out playerHpLag, out playerName, false);
+            Bar(new Vector2(1, 1), new Vector2(-380, -60), out enemyHp, out enemyHpLag, out enemyName, true);
+            timerText = Ui.Text("Timer", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(200, 80), "90", 64);
+            scoreText = Ui.Text("Score", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -120), new Vector2(300, 50), "0 - 0", 36);
+        }
+
+        void Bar(Vector2 anchor, Vector2 pos, out Image fill, out Image lag, out Text label, bool rightSide)
+        {
+            var bg = Ui.Image("HpBg", battleRoot, anchor, pos, new Vector2(620, 44), new Color(0, 0, 0, 0.6f));
+            lag = Ui.Image("HpLag", bg.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(610, 34), new Color(1f, 0.9f, 0.9f, 0.8f));
+            fill = Ui.Image("Hp", bg.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(610, 34), Color.green);
+            foreach (var img in new[] { lag, fill })
+            {
+                img.sprite = Ui.White; // Filled tipi ancak bir sprite ile çalışır
+                img.type = Image.Type.Filled;
+                img.fillMethod = Image.FillMethod.Horizontal;
+                img.fillOrigin = rightSide ? 1 : 0;
+            }
+            label = Ui.Text("Name", bg.transform, new Vector2(rightSide ? 1 : 0, 0), new Vector2(rightSide ? -10 : 10, -30), new Vector2(600, 40), "", 34,
+                rightSide ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+            label.rectTransform.pivot = new Vector2(rightSide ? 1 : 0, 0.5f);
+        }
+
+        void BuildJoystick()
+        {
+            // Ekranın sol yarısı dokunma alanı
+            var area = Ui.Image("JoystickArea", battleRoot, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0));
+            var rt = area.rectTransform;
+            rt.anchorMin = Vector2.zero; rt.anchorMax = new Vector2(0.5f, 0.75f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+
+            var bg = Ui.Image("Base", rt, Vector2.zero, new Vector2(260, 260), new Vector2(260, 260), new Color(1, 1, 1, 0.18f), Ui.Circle);
+            bg.raycastTarget = false;
+            var knob = Ui.Image("Knob", bg.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 120), new Color(1, 1, 1, 0.6f), Ui.Circle);
+            knob.raycastTarget = false;
+
+            Joystick = area.gameObject.AddComponent<VirtualJoystick>();
+            Joystick.Background = bg.rectTransform;
+            Joystick.Knob = knob.rectTransform;
+        }
+
+        void BuildSkillButtons()
+        {
+            Vector2[] pos = { new Vector2(-230, 220), new Vector2(-440, 150), new Vector2(-270, 420) };
+            float[] size = { 220, 160, 170 };
+            for (int i = 0; i < 3; i++)
+            {
+                var icon = Ui.Image("Skill" + (i + 1), battleRoot, new Vector2(1, 0), pos[i], Vector2.one * size[i], Color.white, Ui.Circle);
+                var ring = Ui.Image("Ring", icon.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * (size[i] + 12), new Color(1, 1, 1, 0.35f), Ui.Circle);
+                ring.transform.SetAsFirstSibling();
+                ring.raycastTarget = false;
+                var cd = Ui.Image("Cooldown", icon.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size[i], new Color(0, 0, 0, 0.65f), Ui.Circle);
+                cd.type = Image.Type.Filled;
+                cd.fillMethod = Image.FillMethod.Radial360;
+                cd.fillOrigin = (int)Image.Origin360.Top;
+                cd.fillClockwise = false;
+                cd.fillAmount = 0;
+                cd.raycastTarget = false;
+                var label = Ui.Text("Name", icon.transform, new Vector2(0.5f, 0), new Vector2(0, -22), new Vector2(300, 40), "", 28);
+                var cdText = Ui.Text("CdText", icon.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 100), "", 64);
+
+                var b = icon.gameObject.AddComponent<SkillButton>();
+                b.Icon = icon; b.CooldownFill = cd; b.Label = label; b.CooldownText = cdText;
+                SkillButtons[i] = b;
+            }
+        }
+
+        void BuildSelect()
+        {
+            var bg = Ui.Image("Select", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0.03f, 0.03f, 0.07f, 0.88f));
+            selectRoot = bg.rectTransform;
+            selectRoot.anchorMin = Vector2.zero; selectRoot.anchorMax = Vector2.one; selectRoot.offsetMin = selectRoot.offsetMax = Vector2.zero;
+
+            Ui.Text("Title", selectRoot, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(1600, 120), "ELEMENTİNİ SEÇ", 90).fontStyle = FontStyle.Bold;
+
+            var elements = new[] { Element.Fire, Element.Water, Element.Earth, Element.Air };
+            for (int i = 0; i < 4; i++)
+            {
+                Element e = elements[i];
+                float x = (i - 1.5f) * 430f;
+                var card = Ui.Button("Card_" + e, selectRoot, new Vector2(0.5f, 0.5f), new Vector2(x, -40), new Vector2(400, 620), "",
+                    ElementInfo.MainColor(e) * 0.55f + new Color(0, 0, 0, 0.45f), () => CharacterChosen?.Invoke(e));
+                var t = card.transform;
+                Ui.Image("Orb", t, new Vector2(0.5f, 1), new Vector2(0, -130), new Vector2(160, 160), ElementInfo.MainColor(e), Ui.Circle).raycastTarget = false;
+                Ui.Text("Hero", t, new Vector2(0.5f, 1), new Vector2(0, -260), new Vector2(380, 70), ElementInfo.HeroName(e), 60).fontStyle = FontStyle.Bold;
+                Ui.Text("Elem", t, new Vector2(0.5f, 1), new Vector2(0, -320), new Vector2(380, 50), ElementInfo.ElementName(e), 38);
+                var skills = CharacterRoster.SkillsFor(e);
+                string list = "";
+                foreach (var s in skills) list += "• " + s.Name + "\n";
+                list += "\nGüçlü: " + ElementInfo.ElementName(ElementInfo.Beats(e));
+                Ui.Text("Skills", t, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(360, 220), list, 30);
+            }
+        }
+
+        void BuildResult()
+        {
+            var bg = Ui.Image("Result", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.75f));
+            resultRoot = bg.rectTransform;
+            resultRoot.anchorMin = Vector2.zero; resultRoot.anchorMax = Vector2.one; resultRoot.offsetMin = resultRoot.offsetMax = Vector2.zero;
+            resultText = Ui.Text("Text", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 180), new Vector2(1600, 200), "", 120);
+            resultText.fontStyle = FontStyle.Bold;
+            Ui.Button("Again", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(-260, -80), new Vector2(460, 130), "Tekrar Oyna", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 46);
+            Ui.Button("Change", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(260, -80), new Vector2(460, 130), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 46);
+            resultRoot.gameObject.SetActive(false);
+        }
+
+        // ---------- Dışarıdan çağrılanlar ----------
+
+        public void ShowSelect()
+        {
+            selectRoot.gameObject.SetActive(true);
+            resultRoot.gameObject.SetActive(false);
+            battleRoot.gameObject.SetActive(false);
+        }
+
+        public void ShowBattle(Fighter player, Fighter enemy)
+        {
+            selectRoot.gameObject.SetActive(false);
+            resultRoot.gameObject.SetActive(false);
+            battleRoot.gameObject.SetActive(true);
+            playerName.text = $"{ElementInfo.HeroName(player.Element)} ({ElementInfo.ElementName(player.Element)})  SEN";
+            enemyName.text = $"BOT  {ElementInfo.HeroName(enemy.Element)} ({ElementInfo.ElementName(enemy.Element)})";
+            for (int i = 0; i < 3; i++)
+            {
+                SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, i == 2 ? 0.0f : 0.25f);
+                SkillButtons[i].Label.text = player.Skills[i].Name;
+            }
+        }
+
+        public void ShowResult(bool playerWon)
+        {
+            resultRoot.gameObject.SetActive(true);
+            resultText.text = playerWon ? "ZAFER!" : "YENİLDİN";
+            resultText.color = playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.35f);
+        }
+
+        public void SetQualityLabel(bool high) => qualityLabel.text = high ? "Kalite: Yüksek" : "Kalite: Düşük";
+
+        public void Flash(string text, float seconds)
+        {
+            bigText.text = text;
+            bigTextTimer = seconds;
+            bigText.transform.localScale = Vector3.one * 1.4f;
+        }
+
+        public void UpdateBattle(Fighter player, Fighter enemy, float timeLeft, int playerWins, int enemyWins)
+        {
+            SetHp(playerHp, playerHpLag, player);
+            SetHp(enemyHp, enemyHpLag, enemy);
+            timerText.text = Mathf.CeilToInt(Mathf.Max(0, timeLeft)).ToString();
+            scoreText.text = $"{playerWins} - {enemyWins}";
+            for (int i = 0; i < 3; i++)
+                SkillButtons[i].SetCooldown(player.CooldownFraction(i), player.CooldownRemaining(i));
+        }
+
+        static void SetHp(Image fill, Image lag, Fighter f)
+        {
+            float k = f.Health / f.MaxHealth;
+            fill.fillAmount = k;
+            fill.color = Color.Lerp(new Color(0.9f, 0.15f, 0.1f), new Color(0.25f, 0.9f, 0.3f), k);
+            // Arkadaki açık renk bar yavaşça iner: alınan hasar gözle görülür
+            lag.fillAmount = Mathf.MoveTowards(lag.fillAmount, k, Time.deltaTime * 0.5f);
+            if (lag.fillAmount < k) lag.fillAmount = k;
+        }
+
+        void Update()
+        {
+            if (bigTextTimer > 0f)
+            {
+                bigTextTimer -= Time.deltaTime;
+                bigText.transform.localScale = Vector3.Lerp(bigText.transform.localScale, Vector3.one, Time.deltaTime * 10f);
+                if (bigTextTimer <= 0f) bigText.text = "";
+            }
+        }
+    }
+}

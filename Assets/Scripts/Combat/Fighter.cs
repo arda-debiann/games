@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Oyun
+{
+    /// <summary>
+    /// Bir savaşçı: can, hareket, durum etkileri (yanma, yavaşlama, sersemleme, kalkan) ve yetenek bekleme süreleri.
+    /// Oyuncu da bot da bu bileşeni kullanır; kontrolü PlayerInput veya BotBrain sağlar.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class Fighter : MonoBehaviour
+    {
+        public static readonly List<Fighter> All = new List<Fighter>();
+
+        public Element Element { get; private set; }
+        public int Team { get; private set; }
+        public SkillDef[] Skills { get; private set; }
+        public float Health { get; private set; }
+        public float MaxHealth => CharacterRoster.MaxHealth;
+        public bool IsDead => Health <= 0f;
+        public bool IsStunned => stunTimer > 0f;
+        public bool IsShielded => shieldTimer > 0f;
+        public bool CanAct { get; set; } = true; // geri sayım sırasında kapalı
+        public Vector3 Facing { get; private set; } = Vector3.forward;
+
+        public event Action<Fighter, float> Damaged;
+        public event Action<Fighter> Died;
+
+        CharacterController controller;
+        readonly float[] cooldowns = new float[3];
+        Vector3 externalVelocity;   // itme / çekme / atılma
+        float verticalVelocity;
+        float slowTimer, slowFactor = 1f;
+        float stunTimer;
+        float burnTimer, burnDps; Fighter burnSource;
+        float shieldTimer, shieldFactor = 1f;
+        float dashTimer;
+        Vector3 moveInput;
+        CharacterVisual visual;
+
+        public void Init(Element element, int team)
+        {
+            Element = element;
+            Team = team;
+            Skills = CharacterRoster.SkillsFor(element);
+            Health = MaxHealth;
+            controller = GetComponent<CharacterController>();
+            controller.height = 2f;
+            controller.radius = 0.5f;
+            controller.center = new Vector3(0, 1f, 0);
+            visual = CharacterVisual.Build(this);
+        }
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        public void ResetForRound(Vector3 position, Vector3 facing)
+        {
+            controller.enabled = false;
+            transform.position = position;
+            controller.enabled = true;
+            Facing = facing;
+            transform.rotation = Quaternion.LookRotation(facing);
+            Health = MaxHealth;
+            for (int i = 0; i < cooldowns.Length; i++) cooldowns[i] = 0f;
+            externalVelocity = Vector3.zero;
+            slowTimer = stunTimer = burnTimer = shieldTimer = dashTimer = 0f;
+            visual.SetShield(false);
+            visual.SetDead(false);
+        }
+
+        /// <summary>Kontrolcü her kare yürüme yönünü buraya verir (y=0, uzunluk 0..1).</summary>
+        public void SetMoveInput(Vector3 dir) => moveInput = Vector3.ClampMagnitude(new Vector3(dir.x, 0, dir.z), 1f);
+
+        public float CooldownRemaining(int i) => cooldowns[i];
+        public float CooldownFraction(int i) => Skills[i].Cooldown <= 0 ? 0 : Mathf.Clamp01(cooldowns[i] / Skills[i].Cooldown);
+        public bool IsReady(int i) => cooldowns[i] <= 0f;
+
+        public Fighter FindNearestEnemy()
+        {
+            Fighter best = null;
+            float bestDist = float.MaxValue;
+            foreach (var f in All)
+            {
+                if (f == this || f.Team == Team || f.IsDead) continue;
+                float d = (f.transform.position - transform.position).sqrMagnitude;
+                if (d < bestDist) { bestDist = d; best = f; }
+            }
+            return best;
+        }
+
+        public bool TryUseSkill(int index)
+        {
+            if (IsDead || !CanAct || IsStunned || index < 0 || index >= Skills.Length) return false;
+            if (cooldowns[index] > 0f) return false;
+
+            var target = FindNearestEnemy();
+            if (target != null)
+            {
+                Vector3 to = target.transform.position - transform.position;
+                to.y = 0;
+                if (to.sqrMagnitude > 0.01f) Facing = to.normalized;
+            }
+            transform.rotation = Quaternion.LookRotation(Facing);
+
+            cooldowns[index] = Skills[index].Cooldown;
+            SkillExecutor.Execute(this, Skills[index], target);
+            visual.PlayCast();
+            return true;
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            for (int i = 0; i < cooldowns.Length; i++) cooldowns[i] = Mathf.Max(0f, cooldowns[i] - dt);
+            TickStatus(dt);
+
+            if (IsDead) return;
+
+            Vector3 velocity = Vector3.zero;
+            if (CanAct && !IsStunned && dashTimer <= 0f)
+            {
+                float speed = CharacterRoster.MoveSpeed(Element) * (slowTimer > 0 ? slowFactor : 1f);
+                velocity = moveInput * speed;
+                if (moveInput.sqrMagnitude > 0.01f)
+                {
+                    Facing = moveInput.normalized;
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(Facing), 15f * dt);
+                }
+            }
+
+            velocity += externalVelocity;
+            float decay = dashTimer > 0f ? 0f : 6f;
+            externalVelocity = Vector3.Lerp(externalVelocity, Vector3.zero, decay * dt);
+            dashTimer -= dt;
+
+            verticalVelocity = controller.isGrounded ? -1f : verticalVelocity - 20f * dt;
+            velocity.y = verticalVelocity;
+            controller.Move(velocity * dt);
+            visual.SetRunning(moveInput.sqrMagnitude > 0.01f && CanAct && !IsStunned);
+        }
+
+        void TickStatus(float dt)
+        {
+            slowTimer -= dt;
+            if (stunTimer > 0f) { stunTimer -= dt; visual.SetStunned(stunTimer > 0f); }
+            if (shieldTimer > 0f)
+            {
+                shieldTimer -= dt;
+                if (shieldTimer <= 0f) { shieldFactor = 1f; visual.SetShield(false); }
+            }
+            if (burnTimer > 0f && !IsDead)
+            {
+                burnTimer -= dt;
+                ApplyDamage(burnDps * dt, burnSource != null ? burnSource.Element : Element.Fire, null, false);
+            }
+        }
+
+        // ---------- Hasar ve etkiler ----------
+
+        public void TakeHit(float baseDamage, Fighter attacker)
+        {
+            ApplyDamage(baseDamage, attacker != null ? attacker.Element : Element, attacker, true);
+        }
+
+        void ApplyDamage(float baseDamage, Element sourceElement, Fighter attacker, bool showPopup)
+        {
+            if (IsDead || baseDamage <= 0f) return;
+            float dmg = baseDamage * ElementInfo.DamageMultiplier(sourceElement, Element) * CharacterRoster.Armor(Element) * shieldFactor;
+            Health = Mathf.Max(0f, Health - dmg);
+            Damaged?.Invoke(this, dmg);
+            if (showPopup)
+            {
+                visual.FlashHit();
+                DamagePopup.Spawn(transform.position + Vector3.up * 2.3f, dmg, ElementInfo.DamageMultiplier(sourceElement, Element) > 1f);
+            }
+            if (Health <= 0f) Die();
+        }
+
+        void Die()
+        {
+            externalVelocity = Vector3.zero;
+            burnTimer = 0f;
+            visual.SetDead(true);
+            Died?.Invoke(this);
+        }
+
+        public void Heal(float amount)
+        {
+            if (IsDead) return;
+            Health = Mathf.Min(MaxHealth, Health + amount);
+        }
+
+        public void ApplyStatus(StatusKind status, float duration, float power, Vector3 from, Fighter source)
+        {
+            if (IsDead) return;
+            switch (status)
+            {
+                case StatusKind.Burn:
+                    if (burnTimer <= 0f) VfxFactory.Aura(source != null ? source.Element : Element.Fire, transform, duration, 0.6f);
+                    burnTimer = duration; burnDps = power; burnSource = source;
+                    break;
+                case StatusKind.Slow:
+                    slowTimer = duration; slowFactor = Mathf.Clamp(power, 0.1f, 1f);
+                    break;
+                case StatusKind.Stun:
+                    stunTimer = Mathf.Max(stunTimer, duration);
+                    visual.SetStunned(true);
+                    break;
+                case StatusKind.Knockback:
+                    Push((transform.position - from), power);
+                    break;
+                case StatusKind.Pull:
+                    Push((from - transform.position), power);
+                    break;
+            }
+        }
+
+        public void Push(Vector3 dir, float strength)
+        {
+            dir.y = 0;
+            if (dir.sqrMagnitude < 0.001f) dir = -Facing;
+            externalVelocity += dir.normalized * strength;
+        }
+
+        public void StartShield(float duration, float factor)
+        {
+            shieldTimer = duration;
+            shieldFactor = factor;
+            visual.SetShield(true);
+        }
+
+        public void StartDash(float speed, float duration)
+        {
+            Vector3 dir = moveInput.sqrMagnitude > 0.01f ? moveInput.normalized : Facing;
+            externalVelocity = dir * speed;
+            dashTimer = duration;
+        }
+    }
+}
