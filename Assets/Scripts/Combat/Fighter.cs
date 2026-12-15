@@ -108,6 +108,9 @@ namespace Oyun
         public float CooldownFraction(int i) => Skills[i].Cooldown <= 0 ? 0 : Mathf.Clamp01(cooldowns[i] / Skills[i].Cooldown);
         public bool IsReady(int i) => cooldowns[i] <= 0f;
 
+        /// <summary>Botun seçtiği hedef (yoksa en yakın rakip kullanılır).</summary>
+        public Fighter PreferredTarget { get; set; }
+
         public Fighter FindNearestEnemy()
         {
             Fighter best = null;
@@ -132,7 +135,7 @@ namespace Oyun
             transform.rotation = Quaternion.LookRotation(Facing);
 
             cooldowns[index] = Skills[index].Cooldown;
-            SkillExecutor.Execute(this, Skills[index], FindNearestEnemy());
+            SkillExecutor.Execute(this, Skills[index], PreferredTarget != null && !PreferredTarget.IsDead && PreferredTarget.Team != Team ? PreferredTarget : FindNearestEnemy());
             visual.PlayCast(Skills[index]);
             SkillUsed?.Invoke(this, index);
             AnySkillUsed?.Invoke(this, index);

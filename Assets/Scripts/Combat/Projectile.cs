@@ -14,6 +14,15 @@ namespace Oyun
         Vector3 riseFrom, riseTo;
         const float RiseTime = 0.16f;
 
+        /// <summary>Uçuştaki mermiler (botlar bunlardan kaçmaya çalışır).</summary>
+        public static readonly System.Collections.Generic.List<Projectile> Active = new System.Collections.Generic.List<Projectile>();
+        public Fighter Owner => owner;
+        public Vector3 Direction => dir;
+        public float Speed => skill != null ? skill.Speed : 0f;
+
+        void OnEnable() => Active.Add(this);
+        void OnDisable() => Active.Remove(this);
+
         public static void Launch(Fighter owner, SkillDef skill, Vector3 pos, Vector3 dir)
         {
             var go = new GameObject("Projectile_" + skill.Name);
