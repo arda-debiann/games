@@ -13,9 +13,24 @@ namespace Oyun
         Color color;
         Transform follow;
         float baseScale;
+        float lift;   // aynı kişinin önceki yazısı yukarı kayar, üst üste binmesin
+        static readonly System.Collections.Generic.List<SkillCallout> active = new System.Collections.Generic.List<SkillCallout>();
+
+        void OnEnable() => active.Add(this);
+        void OnDisable() => active.Remove(this);
 
         public static void Spawn(Fighter caster, string skillName, bool ultimate)
         {
+            // Aynı kişinin eski yazısı: yukarı it ve hızla soldur; ikiden fazlasını sil
+            int count = 0;
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                var o = active[i];
+                if (o == null || o.follow != caster.transform) continue;
+                o.lift += 0.75f;
+                o.t = Mathf.Max(o.t, 0.9f);
+                if (++count >= 2) Destroy(o.gameObject);
+            }
             var go = new GameObject("SkillCallout");
             var tm = go.AddComponent<TextMesh>();
             tm.text = skillName.ToUpper(new System.Globalization.CultureInfo("tr-TR"));
@@ -41,11 +56,23 @@ namespace Oyun
         void LateUpdate()
         {
             t += Time.deltaTime;
-            if (follow != null) transform.position = follow.position + Vector3.up * (3.1f + t * 0.5f);
+            if (follow != null) transform.position = follow.position + Vector3.up * (3.1f + lift + t * 0.5f);
             // Önce büyük "pat" diye çıkar, sonra normale iner
             transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, baseScale, Time.deltaTime * 12f);
             var cam = Camera.main;
-            if (cam != null) transform.rotation = cam.transform.rotation;
+            if (cam != null)
+            {
+                transform.rotation = cam.transform.rotation;
+                // Ekran kenarında kesilmesin: yazıyı görünür alana it
+                Vector3 vp = cam.WorldToViewportPoint(transform.position);
+                if (vp.z > 0f)
+                {
+                    float w = Mathf.Clamp(text.text.Length * 0.018f, 0.08f, 0.3f);
+                    float cx = Mathf.Clamp(vp.x, w, 1f - w), cy = Mathf.Clamp(vp.y, 0.08f, 0.9f);
+                    if (!Mathf.Approximately(cx, vp.x) || !Mathf.Approximately(cy, vp.y))
+                        transform.position = cam.ViewportToWorldPoint(new Vector3(cx, cy, vp.z));
+                }
+            }
             var c = color; c.a = 1f - Mathf.Clamp01((t - 1.0f) / 0.4f);
             text.color = c;
             if (t > 1.4f) Destroy(gameObject);

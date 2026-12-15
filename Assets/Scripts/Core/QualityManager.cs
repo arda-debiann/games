@@ -46,12 +46,45 @@ namespace Oyun
             qm.volume.profile = profile;
 
             // Ayarı hatırla
-            bool high = PlayerPrefs.GetInt("oyun_quality_high", SystemInfo.graphicsMemorySize >= 2048 ? 1 : 0) == 1;
-            qm.Apply(high);
+            qm.Apply(SavedHigh);
             return qm;
         }
 
-        public void Toggle() => Apply(!High);
+        /// <summary>Kayıtlı kalite; kayıt yoksa ekran kartına göre tahmin (paylaşımlı belleği olan dahili kartlar düşük başlar).</summary>
+        public static bool SavedHigh => PlayerPrefs.GetInt("oyun_quality_high", GuessHigh() ? 1 : 0) == 1;
+
+        static bool GuessHigh()
+        {
+            if (Application.isMobilePlatform) return SystemInfo.graphicsMemorySize >= 4096;
+            string n = SystemInfo.graphicsDeviceName.ToLowerInvariant();
+            bool integrated = n.Contains("intel") || n.Contains("610m") || n.Contains("vega") || n.Contains("radeon(tm) graphics") || n.Contains("radeon graphics");
+            return !integrated && SystemInfo.graphicsMemorySize >= 3072;
+        }
+
+        // Kullanıcı kaliteyi kendisi seçmediyse: ilk savaşta FPS düşükse otomatik düşük kaliteye geç
+        float sampleTime, sampleSum; int sampleCount; bool autoChecked;
+
+        void Update()
+        {
+            if (autoChecked || !High || PlayerPrefs.HasKey("oyun_quality_user") || Time.timeScale < 0.5f) return;
+            if (Time.realtimeSinceStartup < 8f) return; // açılış yükü geçsin
+            sampleTime += Time.unscaledDeltaTime;
+            sampleSum += Time.unscaledDeltaTime; sampleCount++;
+            if (sampleTime < 4f) return;
+            autoChecked = true;
+            float avg = sampleSum / Mathf.Max(1, sampleCount);
+            if (avg > 1f / 28f)
+            {
+                Debug.Log($"[OYUN] Ortalama {1f / avg:0} FPS: otomatik olarak düşük kaliteye geçildi.");
+                Apply(false);
+            }
+        }
+
+        public void Toggle()
+        {
+            PlayerPrefs.SetInt("oyun_quality_user", 1); // kullanıcı seçti, otomatik değiştirme
+            Apply(!High);
+        }
 
         public void Apply(bool high)
         {
@@ -72,7 +105,7 @@ namespace Oyun
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
                 urp.renderScale = high ? 1f : 0.75f;
-                urp.shadowDistance = high ? 70f : 35f;   // yakın gölgeler net olsun
+                urp.shadowDistance = high ? 50f : 30f;   // yakın gölgeler net olsun
             }
         }
     }

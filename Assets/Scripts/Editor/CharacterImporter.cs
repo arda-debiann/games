@@ -232,7 +232,13 @@ namespace Oyun.EditorTools
         }
 
         /// <summary>Unity açılmadan çalıştırmak için: Unity.exe -batchmode -quit -projectPath ... -executeMethod Oyun.EditorTools.CharacterImporter.Batch</summary>
-        public static void Batch() => Run();
+        /// <summary>Komut satırından: kurulum + efekt mesh yükseltme + karakter hazırlama (delayCall -quit ile çalışmaz).</summary>
+        public static void Batch()
+        {
+            OyunProjectSetup.Run();
+            OyunProjectSetup.UpgradeOldVfxMeshes();
+            Run();
+        }
 
         static string N(Object o) => o != null ? o.name : "-";
 

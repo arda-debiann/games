@@ -109,16 +109,30 @@ namespace Oyun
             inst.transform.localRotation = Quaternion.identity;
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
 
-            // Boyu ~1.85 m olacak şekilde ölçekle
-            var rends = inst.GetComponentsInChildren<Renderer>();
-            if (rends.Length > 0)
-            {
-                Bounds b = rends[0].bounds;
-                foreach (var r in rends) b.Encapsulate(r.bounds);
-                if (b.size.y > 0.01f) inst.transform.localScale *= 1.85f / b.size.y;
-            }
-
+            // Boyu elemente göre ~1.8-1.95 m olacak şekilde ölçekle (Kaya iri, Esinti ince)
+            float wantH = f.Element == Element.Earth ? 1.95f : f.Element == Element.Air ? 1.8f : 1.86f;
             animator = inst.GetComponentInChildren<Animator>();
+            float h = 0f;
+            if (animator != null && animator.isHuman)
+            {
+                // Kemiklerden ölç: deri mesh sınırları ilk karede güvenilmez (bir karakter 2 kat büyük çıkıyordu)
+                var head = animator.GetBoneTransform(HumanBodyBones.Head);
+                var footL = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var footR = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                if (head != null && footL != null && footR != null)
+                    h = (head.position.y - Mathf.Min(footL.position.y, footR.position.y)) * 1.15f;
+            }
+            if (h < 0.3f)
+            {
+                var rends = inst.GetComponentsInChildren<Renderer>();
+                if (rends.Length > 0)
+                {
+                    Bounds b = rends[0].bounds;
+                    foreach (var r in rends) b.Encapsulate(r.bounds);
+                    h = b.size.y;
+                }
+            }
+            if (h > 0.01f) inst.transform.localScale *= wantH / h;
             if (animator != null) animator.applyRootMotion = false;
 
             // Elemente göre kıyafet tonu (hafif) ve ellere element efekti
@@ -128,8 +142,9 @@ namespace Oyun
                 if (r is ParticleSystemRenderer) continue;
                 foreach (var m in r.materials) // kopya malzeme (diğer karakterler etkilenmesin)
                 {
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.Lerp(m.GetColor("_BaseColor"), main, 0.25f));
-                    if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", main * 0.05f); }
+                    // Her element kendi renginde görünsün (aynı model olsa da uzaktan ayırt edilsin)
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.Lerp(m.GetColor("_BaseColor"), main, 0.5f));
+                    if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", ElementInfo.GlowColor(f.Element) * 0.12f); }
                 }
             }
             Transform handL = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;

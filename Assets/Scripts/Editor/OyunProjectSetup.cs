@@ -17,7 +17,7 @@ namespace Oyun.EditorTools
     /// Elle çalıştırmak için menü: OYUN > Projeyi Kur
     /// </summary>
     [InitializeOnLoad]
-    static class OyunProjectSetup
+    public static class OyunProjectSetup
     {
         const string SettingsDir = "Assets/Settings";
         const string ScenePath = "Assets/Scenes/Arena.unity";
@@ -137,19 +137,26 @@ namespace Oyun.EditorTools
         /// Cartoon FX paketindeki bazı mesh dosyaları eski biçimde (sürüm 9) kaydedilmiş; Unity 6 bunları çizmeyebilir.
         /// Bir kereliğine yeniden kaydederek yeni biçime çevir.
         /// </summary>
-        static void UpgradeOldVfxMeshes()
+        public static void UpgradeOldVfxMeshes()
         {
-            const string key = "oyun_vfx_mesh_upgrade_v1";
-            if (EditorPrefs.GetBool(key, false)) return;
-            if (!AssetDatabase.IsValidFolder("Assets/JMO Assets")) return;
+            // Play modunda yeniden kaydetme yapılamaz; bir sonraki editör açılışında denenir
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            // İşaret dosyası projeye özel (Library içinde), makineye değil
+            const string marker = "Library/oyun_vfx_mesh_upgrade_v1";
+            if (System.IO.File.Exists(marker)) return;
+            if (!AssetDatabase.IsValidFolder("Assets/JMO Assets")) { System.IO.File.WriteAllText(marker, "no-pack"); return; }
             var paths = new System.Collections.Generic.List<string>();
             foreach (var guid in AssetDatabase.FindAssets("t:Mesh", new[] { "Assets/JMO Assets" }))
             {
                 var p = AssetDatabase.GUIDToAssetPath(guid);
                 if (p.EndsWith(".asset")) paths.Add(p);
             }
-            if (paths.Count > 0) AssetDatabase.ForceReserializeAssets(paths);
-            EditorPrefs.SetBool(key, true);
+            try
+            {
+                if (paths.Count > 0) AssetDatabase.ForceReserializeAssets(paths);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[OYUN] Efekt mesh'leri çevrilemedi: " + e.Message); return; }
+            System.IO.File.WriteAllText(marker, paths.Count.ToString());
             Debug.Log($"[OYUN] {paths.Count} efekt mesh'i yeni biçime çevrildi.");
         }
     }

@@ -21,6 +21,17 @@ namespace Oyun
         Fighter self;
 
         static readonly RaycastHit[] hits = new RaycastHit[16];
+        static readonly Collider[] overlaps = new Collider[8];
+        Fighter targetFighter;
+        float deathBlend;
+
+        static bool PivotBlocked(Vector3 p)
+        {
+            int n = Physics.OverlapSphereNonAlloc(p, 0.3f, overlaps, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (overlaps[i].GetComponent<Fighter>() == null) return true;
+            return false;
+        }
 
         public static ThirdPersonCamera Setup()
         {
@@ -71,13 +82,21 @@ namespace Oyun
             float r = recoil;
             recoil = Mathf.Lerp(recoil, 0f, Time.deltaTime * 12f);
 
-            Quaternion rot = Quaternion.Euler(Pitch - r, Yaw, 0f);
-            Vector3 pivot = Target.position + Vector3.up * Shoulder.y + rot * new Vector3(Shoulder.x, 0, 0);
+            // Ölünce kamera yukarı ve geri çekilir (cesedin üstündeki kaya/ateş ekranı kapatmasın)
+            if (targetFighter == null || targetFighter.transform != Target) targetFighter = Target.GetComponent<Fighter>();
+            float deathK = targetFighter != null && targetFighter.IsDead ? 1f : 0f;
+            deathBlend = Mathf.MoveTowards(deathBlend, deathK, Time.deltaTime * 1.5f);
+
+            Quaternion rot = Quaternion.Euler(Mathf.Lerp(Pitch - r, 40f, deathBlend), Yaw, 0f);
+            Vector3 pivot = Target.position + Vector3.up * (Shoulder.y + deathBlend * 2.5f) + rot * new Vector3(Shoulder.x * (1f - deathBlend), 0, 0);
+            // Eksen noktası bir kayanın/duvarın içindeyse yukarı kaldır
+            for (int k = 0; k < 8 && PivotBlocked(pivot); k++)
+                pivot += Vector3.up * 0.5f;
             Vector3 back = rot * Vector3.back;
 
             // Kamera ile karakter arasına duvar girerse yaklaş
-            float wanted = Distance;
-            int n = Physics.SphereCastNonAlloc(pivot, 0.25f, back, hits, Distance, ~0, QueryTriggerInteraction.Ignore);
+            float wanted = Distance + deathBlend * 4f;
+            int n = Physics.SphereCastNonAlloc(pivot, 0.25f, back, hits, wanted, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
                 if (hits[i].collider.GetComponent<Fighter>() != null) continue;

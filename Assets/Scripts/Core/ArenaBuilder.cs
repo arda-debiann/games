@@ -56,7 +56,7 @@ namespace Oyun
             PlantTrees(rnd);
 
             // Çimen öbekleri (oyun alanı + yakın tepeler)
-            GrassField.Density = PlayerPrefs.GetInt("oyun_quality_high", SystemInfo.graphicsMemorySize >= 2048 ? 1 : 0) == 1 ? 1f : 0.4f;
+            GrassField.Density = QualityManager.SavedHigh ? 1f : 0.4f;
             GrassField.Create(root, terrain, Radius + 22f);
 
             BuildAltars(rockMat);
@@ -93,7 +93,7 @@ namespace Oyun
                     {
                         Vector3 p = pos + offsets[k] * mirror;
                         p.y = HeightAt(p) - 0.15f;
-                        if (SpawnModel(rockModels, model + k, p, sizes[k], true, 35f * k + (mirror < 0 ? 180f : 0f)) == null)
+                        if (SpawnModel(rockModels, model + k, p, sizes[k], true, 35f * k + (mirror < 0 ? 180f : 0f), lod: 1) == null)
                             RockMesh.Spawn(root, p, new Vector3(sizes[k] * 1.3f, sizes[k] * 1.1f, sizes[k]), rockMat, v++);
                     }
                 }
@@ -106,7 +106,7 @@ namespace Oyun
                 Vector3 p = new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
                 p.y = HeightAt(p) - 0.05f;
                 float sz = 0.2f + (float)rnd.NextDouble() * 0.4f;
-                var go = SpawnModel(rockModels, i, p, sz, false, (float)rnd.NextDouble() * 360f);
+                var go = SpawnModel(rockModels, i, p, sz, false, (float)rnd.NextDouble() * 360f, lod: 3);
                 if (go == null) go = RockMesh.Spawn(root, p, Vector3.one * sz, rockMat, i, collider: false);
                 foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -119,7 +119,7 @@ namespace Oyun
                 Vector3 p = new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
                 p.y = HeightAt(p) - 1.5f;
                 float sz = 5f + (float)rnd.NextDouble() * 9f;
-                if (SpawnModel(rockModels, i + 3, p, sz, false, (float)rnd.NextDouble() * 360f) == null)
+                if (SpawnModel(rockModels, i + 3, p, sz, false, (float)rnd.NextDouble() * 360f, lod: 1) == null)
                     RockMesh.Spawn(root, p, new Vector3(sz, sz * 0.8f, sz * 1.1f), rockMat, i + 3, collider: false);
             }
 
@@ -299,11 +299,12 @@ namespace Oyun
         /// Model listesinden birini koyar ve en büyük boyutunu 'size' metreye ölçekler.
         /// Liste boşsa null döner (çağıran kodla üretilen kayaya düşer).
         /// </summary>
-        static GameObject SpawnModel(GameObject[] models, int index, Vector3 pos, float size, bool collider, float yaw, bool byHeight = false)
+        static GameObject SpawnModel(GameObject[] models, int index, Vector3 pos, float size, bool collider, float yaw, bool byHeight = false, int lod = 0)
         {
             if (models == null || models.Length == 0) return null;
             var prefab = models[Mathf.Abs(index) % models.Length];
             var go = Object.Instantiate(prefab, pos, Quaternion.Euler(0, yaw, 0), root);
+            KeepLod(go, lod);
             var b = MeasureBounds(go);
             float current = byHeight ? b.size.y : Mathf.Max(b.size.x, b.size.y, b.size.z);
             if (current > 0.001f) go.transform.localScale *= size / current;
@@ -319,6 +320,53 @@ namespace Oyun
             return go;
         }
 
+        /// <summary>
+        /// Poly Haven modellerinde LOD0 film kalitesinde (ağaç başı milyonlarca üçgen). Sadece istenen detay seviyesini
+        /// bırakır (yoksa en yakınını), diğerlerini siler. LODGroup varsa ondan, yoksa isimdeki "_LODn" ekinden bulur.
+        /// </summary>
+        static void KeepLod(GameObject go, int want)
+        {
+            var group = go.GetComponentInChildren<LODGroup>();
+            if (group != null)
+            {
+                var lods = group.GetLODs();
+                if (lods.Length > 0)
+                {
+                    int keep = Mathf.Clamp(want, 0, lods.Length - 1);
+                    var keepSet = new HashSet<Renderer>(lods[keep].renderers);
+                    for (int i = 0; i < lods.Length; i++)
+                        if (i != keep)
+                            foreach (var r in lods[i].renderers)
+                                if (r != null && !keepSet.Contains(r)) Object.DestroyImmediate(r.gameObject);
+                }
+                Object.DestroyImmediate(group);
+                return;
+            }
+            var all = go.GetComponentsInChildren<Renderer>(true);
+            int maxLevel = -1;
+            var levels = new int[all.Length];
+            for (int i = 0; i < all.Length; i++)
+            {
+                levels[i] = LodLevel(all[i].name);
+                maxLevel = Mathf.Max(maxLevel, levels[i]);
+            }
+            if (maxLevel < 0) return;
+            // İstenen seviye yoksa ona en yakın olanı seç
+            int best = -1;
+            for (int i = 0; i < all.Length; i++)
+                if (levels[i] >= 0 && (best < 0 || Mathf.Abs(levels[i] - want) < Mathf.Abs(best - want))) best = levels[i];
+            for (int i = 0; i < all.Length; i++)
+                if (levels[i] >= 0 && levels[i] != best && all[i] != null && all[i].gameObject != go)
+                    Object.DestroyImmediate(all[i].gameObject);
+        }
+
+        static int LodLevel(string name)
+        {
+            int k = name.LastIndexOf("LOD", System.StringComparison.OrdinalIgnoreCase);
+            if (k < 0 || k + 3 >= name.Length || !char.IsDigit(name[k + 3])) return -1;
+            return name[k + 3] - '0';
+        }
+
         static Bounds MeasureBounds(GameObject go)
         {
             var rs = go.GetComponentsInChildren<Renderer>();
@@ -332,8 +380,8 @@ namespace Oyun
         static void PlantTrees(System.Random rnd)
         {
             if (treeModels == null || treeModels.Length == 0) return;
-            bool high = PlayerPrefs.GetInt("oyun_quality_high", SystemInfo.graphicsMemorySize >= 2048 ? 1 : 0) == 1;
-            int target = high ? 90 : 40;
+            bool high = QualityManager.SavedHigh;
+            int target = high ? 32 : 16;
             var placed = new List<Vector3>();
             int tries = 0;
             while (placed.Count < target && tries++ < target * 20)
@@ -355,8 +403,9 @@ namespace Oyun
                     if (tooClose) continue;
                     p.y = HeightAt(p) - 0.2f;
                     float height = 7f + (float)rnd.NextDouble() * 6f;
-                    var t = SpawnModel(treeModels, rnd.Next(0, 1000), p, height, false, (float)rnd.NextDouble() * 360f, byHeight: true);
-                    if (t != null && !high)
+                    var t = SpawnModel(treeModels, rnd.Next(0, 1000), p, height, false, (float)rnd.NextDouble() * 360f, byHeight: true, lod: high ? 2 : 3);
+                    // Ağaçlar gölge atmaz (zayıf kartlarda en büyük yük buydu)
+                    if (t != null)
                         foreach (var r in t.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     placed.Add(p);
                 }

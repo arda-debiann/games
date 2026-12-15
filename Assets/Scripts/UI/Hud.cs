@@ -24,7 +24,8 @@ namespace Oyun
         Text playerName, enemyName, timerText, scoreText, bigText, resultText, qualityLabel, comboText, killText;
         float bigTextTimer, comboTimer, killTimer;
         int combo;
-        Text feedText, statsText;
+        Text feedText;
+        readonly Text[] statCols = new Text[4];
         readonly System.Collections.Generic.List<(string text, float time)> killFeed = new System.Collections.Generic.List<(string, float)>();
         Image damageEdge;
         float damageFlash;
@@ -36,6 +37,13 @@ namespace Oyun
         public Action<Element> CharacterChosen;
         public Action<int> ModeChosen;
         public Action ArenaPressed;
+        /// <summary>Dokunmatik ekran var mı? Yoksa (bilgisayar) joystick ve zıplama düğmesi gizlenir.</summary>
+        public static bool TouchMode =>
+#if ENABLE_INPUT_SYSTEM
+            Application.isMobilePlatform || UnityEngine.InputSystem.Touchscreen.current != null;
+#else
+            Application.isMobilePlatform || Input.touchSupported;
+#endif
         Button arenaButton;
 
         public void SetArenaLabel(string name)
@@ -150,6 +158,7 @@ namespace Oyun
             Joystick = area.gameObject.AddComponent<VirtualJoystick>();
             Joystick.Background = bg.rectTransform;
             Joystick.Knob = knob.rectTransform;
+            if (!TouchMode) bg.transform.localScale = Vector3.zero; // bilgisayarda joystick görünmesin (WASD var)
         }
 
         void BuildLookArea()
@@ -225,6 +234,14 @@ namespace Oyun
             }
         }
 
+        /// <summary>Takım rengiyle isim: senin takımın mavi, rakip kırmızı, sen sarı.</summary>
+        static string TeamName(Fighter f)
+        {
+            string c = f.IsLocal ? "#ffd24d" : f.Team == 0 ? "#7fc4ff" : "#ff7a6e";
+            string el = ElementInfo.ElementName(f.Element);
+            return $"<color={c}>{f.DisplayName}</color> <size=21><color=#ffffff99>{el}{(f.Team == 0 ? "" : " • rakip")}</color></size>";
+        }
+
         static string Colored(Fighter f)
         {
             var c = ElementInfo.MainColor(f.Element);
@@ -291,6 +308,7 @@ namespace Oyun
             var jcd = Ui.Image("Cooldown", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 120, new Color(0, 0, 0, 0), Ui.Circle);
             jcd.type = Image.Type.Filled; jcd.raycastTarget = false;
             JumpButton = j.gameObject.AddComponent<SkillButton>();
+            if (!TouchMode) j.transform.localScale = Vector3.zero; // bilgisayarda zıplama Space tuşu
             JumpButton.Icon = j; JumpButton.CooldownFill = jcd;
             JumpButton.Label = Ui.Text("Name", j.transform, new Vector2(0.5f, 0), new Vector2(0, -20), new Vector2(200, 40), "Zıpla", 26);
             JumpButton.CooldownText = Ui.Text("Cd", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10), "", 10);
@@ -352,8 +370,15 @@ namespace Oyun
             resultRoot.anchorMin = Vector2.zero; resultRoot.anchorMax = Vector2.one; resultRoot.offsetMin = resultRoot.offsetMax = Vector2.zero;
             resultText = Ui.Text("Text", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 420), new Vector2(1600, 160), "", 100);
             resultText.fontStyle = FontStyle.Bold;
-            statsText = Ui.Text("Stats", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 130), new Vector2(1500, 400), "", 26, TextAnchor.UpperCenter);
-            statsText.supportRichText = true;
+            // İstatistik tablosu: her sütun ayrı yazı (hizalı dursun)
+            float[] colX = { -330f, 150f, 330f, 510f };
+            float[] colW = { 620f, 180f, 180f, 200f };
+            for (int i = 0; i < 4; i++)
+            {
+                statCols[i] = Ui.Text("StatCol" + i, resultRoot, new Vector2(0.5f, 0.5f), new Vector2(colX[i], 130), new Vector2(colW[i], 400), "", 27,
+                    i == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperCenter);
+                statCols[i].supportRichText = true;
+            }
             Ui.Button("Again", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(-260, -170), new Vector2(460, 120), "Tekrar Oyna", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 46);
             Ui.Button("Change", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(260, -170), new Vector2(460, 120), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 46);
             Ui.Button("Menu", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, -320), new Vector2(460, 100), "Ana Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 42);
@@ -401,19 +426,24 @@ namespace Oyun
         public void ShowResult(bool playerWon, System.Collections.Generic.List<Fighter> allies, System.Collections.Generic.List<Fighter> enemies)
         {
             resultRoot.gameObject.SetActive(true);
+            bigText.text = ""; bigTextTimer = 0f; killText.text = ""; // raunt yazısı sonuç ekranının arkasında kalmasın
             // Maç istatistikleri ve en iyi oyuncu (MVP)
             Fighter mvp = null; float best = -1f;
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("<b>OYUNCU            ELEME   ÖLÜM   HASAR</b>");
+            var cols = new System.Text.StringBuilder[4];
+            for (int i = 0; i < 4; i++) cols[i] = new System.Text.StringBuilder();
+            cols[0].AppendLine("<b>OYUNCU</b>"); cols[1].AppendLine("<b>ELEME</b>"); cols[2].AppendLine("<b>ÖLÜM</b>"); cols[3].AppendLine("<b>HASAR</b>");
             foreach (var list in new[] { allies, enemies })
                 foreach (var f in list)
                 {
                     float score = f.DamageDealt + f.Kills * 300f;
                     if (score > best) { best = score; mvp = f; }
-                    sb.AppendLine($"{Colored(f)}{(f.Team == 0 ? "" : "  (rakip)")}     {f.Kills}     {f.Deaths}     {Mathf.RoundToInt(f.DamageDealt)}");
+                    cols[0].AppendLine(TeamName(f));
+                    cols[1].AppendLine(f.Kills.ToString());
+                    cols[2].AppendLine(f.Deaths.ToString());
+                    cols[3].AppendLine(Mathf.RoundToInt(f.DamageDealt).ToString());
                 }
-            if (mvp != null) sb.AppendLine($"\n<color=#ffd24d>MVP: {mvp.DisplayName}</color>");
-            statsText.text = sb.ToString();
+            if (mvp != null) cols[0].AppendLine($"\n<color=#ffd24d><b>MVP: {mvp.DisplayName}</b></color> {(mvp.Team == 0 ? "(senin takımın)" : "(rakip takım)")}");
+            for (int i = 0; i < 4; i++) statCols[i].text = cols[i].ToString();
             resultText.text = playerWon ? "ZAFER!" : "YENİLDİN";
             resultText.color = playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.35f);
         }
