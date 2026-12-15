@@ -19,8 +19,15 @@ namespace Oyun
         void OnEnable() => active.Add(this);
         void OnDisable() => active.Remove(this);
 
+        public static void ClearAll()
+        {
+            for (int i = active.Count - 1; i >= 0; i--) if (active[i] != null) Destroy(active[i].gameObject);
+            active.Clear();
+        }
+
         public static void Spawn(Fighter caster, string skillName, bool ultimate)
         {
+            if (CharacterVisual.HideOverhead) return;
             // Aynı kişinin eski yazısı: yukarı it ve hızla soldur; ikiden fazlasını sil
             int count = 0;
             for (int i = active.Count - 1; i >= 0; i--)
@@ -68,12 +75,18 @@ namespace Oyun
             if (cam != null)
             {
                 transform.rotation = cam.transform.rotation;
-                // Ekran kenarında kesilmesin: yazıyı görünür alana it
+                // Ekran kenarında kesilmesin ve ekranın %30'undan geniş olmasın: gerçek yazı sınırlarına göre küçült/kaydır
+                var mr = text.GetComponent<MeshRenderer>();
                 Vector3 vp = cam.WorldToViewportPoint(transform.position);
-                if (vp.z > 0f)
+                if (vp.z > 0f && mr != null)
                 {
-                    float w = Mathf.Clamp(text.text.Length * 0.018f, 0.08f, 0.3f);
-                    float cx = Mathf.Clamp(vp.x, w, 1f - w), cy = Mathf.Clamp(vp.y, 0.08f, 0.76f); // üstteki can barlarının altında kalsın
+                    var b = mr.bounds;
+                    Vector3 right = cam.transform.right * b.extents.magnitude;
+                    float l = cam.WorldToViewportPoint(b.center - right).x, r = cam.WorldToViewportPoint(b.center + right).x;
+                    float width = Mathf.Abs(r - l) * 0.75f; // extents çapraz: yaklaşık genişlik
+                    if (width > 0.3f) { transform.localScale *= 0.3f / width; width = 0.3f; }
+                    float half = width * 0.5f + 0.02f;
+                    float cx = Mathf.Clamp(vp.x, half, 1f - half), cy = Mathf.Clamp(vp.y, 0.08f, 0.76f); // üstteki can barlarının altında kalsın
                     if (!Mathf.Approximately(cx, vp.x) || !Mathf.Approximately(cy, vp.y))
                         transform.position = cam.ViewportToWorldPoint(new Vector3(cx, cy, vp.z));
                 }

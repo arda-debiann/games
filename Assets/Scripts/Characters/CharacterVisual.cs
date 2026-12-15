@@ -27,6 +27,9 @@ namespace Oyun
         ParticleSystem bodyAura;   // sürekli hafif element aurası + koşarken iz
         float auraBoost;
 
+        /// <summary>Sonuç ekranında kafa üstü isim ve can barları gizlenir.</summary>
+        public static bool HideOverhead;
+
         public static CharacterVisual Build(Fighter f)
         {
             var v = f.gameObject.AddComponent<CharacterVisual>();
@@ -500,7 +503,7 @@ namespace Oyun
                 if (cam != null) hpBar.rotation = cam.transform.rotation;
                 float k = fighter.Health / fighter.MaxHealth;
                 if (!Mathf.Approximately(k, lastHp)) { lastHp = k; hpFill.localScale = new Vector3(Mathf.Max(0.001f, k), 1, 1); }
-                hpBar.gameObject.SetActive(!dead && !(fighter.InFog && fighter.Team != 0)); // sisteki rakibin can barı görünmez
+                hpBar.gameObject.SetActive(!dead && !HideOverhead && !(fighter.InFog && fighter.Team != 0)); // sisteki rakibin can barı görünmez
             }
 
             if (animator != null && facingCheckFrames > 0 && --facingCheckFrames == 0) FixModelFacing();

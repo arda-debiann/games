@@ -437,14 +437,16 @@ namespace Oyun
         void ShowcasePlayer(bool won)
         {
             if (player == null) return;
-            // Oyuncu öldüyse yaşayan bir takım arkadaşını göster
+            // Her zaman kendi karakterini göster; öldüyse sadece görüntü olarak ayağa kalkar (istatistik değişmez)
             Fighter hero = player;
-            if (hero.IsDead) foreach (var f in teamA) if (!f.IsDead) { hero = f; break; }
+            CharacterVisual.HideOverhead = true;
+            SkillCallout.ClearAll();
             PlayerController.InputEnabled = false;
             // Herkes öldüyse kendi karakterin ayağa kalkıp yenilgi pozunu verir (sadece görüntü; istatistik değişmez)
             if (hero.IsDead && hero.Visual != null) hero.Visual.SetDead(false);
             tpCamera.Showcase = true;
             tpCamera.Target = hero.transform;
+            hero.transform.rotation = Quaternion.LookRotation(hero.Facing.sqrMagnitude > 0.01f ? hero.Facing : Vector3.forward);
             Vector3 fwd = hero.Facing; fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             tpCamera.Yaw = Quaternion.LookRotation(-fwd).eulerAngles.y + 25f; // önden, hafif yandan
@@ -457,6 +459,8 @@ namespace Oyun
         void Cleanup()
         {
             if (tpCamera != null) tpCamera.Showcase = false;
+            CharacterVisual.HideOverhead = false;
+            SkillCallout.ClearAll();
             StopWorldEffects();
             PlayerController.InputEnabled = true;
             PowerUp.ClearAll();
