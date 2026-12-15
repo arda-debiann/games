@@ -96,8 +96,10 @@ namespace Oyun
                 "TELEFON\n" +
                 "Sol taraf joystick  •  Sağ tarafı kaydırarak nişan al  •  Sağdaki düğmeler yetenekler\n\n" +
                 "ELEMENTLER\n" +
-                "Su > Ateş > Hava > Toprak > Su   (güçlü olduğun elemente %25 fazla hasar)";
-            var ht = Ui.Text("Body", howRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(1500, 600), how, 34);
+                "Su > Ateş > Hava > Toprak > Su   (güçlü olduğun elemente %25 fazla hasar)\n\n" +
+                "ARENALAR\n" +
+                "Karakter seçim ekranında sağ üstten arena değiştir: Rüzgarlı Vadi veya Volkan Kalderası (lav göllerine girme, yakar!)";
+            var ht = Ui.Text("Body", howRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1500, 640), how, 31);
             ht.horizontalOverflow = HorizontalWrapMode.Wrap;
             Ui.Button("Back", howRoot, new Vector2(0.5f, 0.5f), new Vector2(0, -350), new Vector2(420, 110), "GERİ", Btn, ShowMain, 46);
 

@@ -157,6 +157,13 @@ namespace Oyun
                 }
             }
             if (dodgeTimer > 0f) { dodgeTimer -= Time.deltaTime; wish = dodgeDir * 1.5f + wish * 0.3f; }
+            // Lav gölünden uzak dur
+            foreach (var pool in LavaPool.All)
+            {
+                Vector3 away = transform.position - pool.Center; away.y = 0f;
+                float m = away.magnitude;
+                if (m < pool.Radius + 2.5f) wish += (m > 0.01f ? away / m : Vector3.right) * (pool.Radius + 2.5f - m) * 1.2f;
+            }
             moveDir = Vector3.Lerp(moveDir, wish.sqrMagnitude > 0.001f ? wish.normalized : Vector3.zero, Time.deltaTime * 5f);
             Fighter.SetMoveInput(moveDir);
 

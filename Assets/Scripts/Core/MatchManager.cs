@@ -35,6 +35,10 @@ namespace Oyun
         void Start()
         {
             Sfx.Init();
+            // Test için: "-oyunVolcano" / "-oyunValley" ile arena seçilebilir
+            var args = System.Environment.GetCommandLineArgs();
+            if (System.Array.IndexOf(args, "-oyunVolcano") >= 0) ArenaBuilder.Theme = ArenaTheme.Volcano;
+            if (System.Array.IndexOf(args, "-oyunValley") >= 0) ArenaBuilder.Theme = ArenaTheme.Valley;
             ArenaBuilder.Build();
             tpCamera = ThirdPersonCamera.Setup();
             quality = QualityManager.Create(tpCamera.Cam);
@@ -50,6 +54,12 @@ namespace Oyun
             hud.PausePressed = Pause;
             hud.CharacterChosen = StartMatch;
             hud.ModeChosen = size => teamSize = size;
+            hud.ArenaPressed = () =>
+            {
+                ArenaBuilder.Theme = ArenaBuilder.Theme == ArenaTheme.Valley ? ArenaTheme.Volcano : ArenaTheme.Valley;
+                ArenaBuilder.Build();
+                hud.SetArenaLabel(ArenaBuilder.ThemeName(ArenaBuilder.Theme));
+            };
             hud.PlayAgain = () => StartMatch(lastChoice);
             hud.ChangeCharacter = () => { Cleanup(); hud.ShowSelect(); };
             hud.JumpButton.Pressed = () => { if (player != null) player.Jump(); };

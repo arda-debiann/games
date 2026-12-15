@@ -35,6 +35,14 @@ namespace Oyun
 
         public Action<Element> CharacterChosen;
         public Action<int> ModeChosen;
+        public Action ArenaPressed;
+        Button arenaButton;
+
+        public void SetArenaLabel(string name)
+        {
+            var t = arenaButton != null ? arenaButton.GetComponentInChildren<Text>() : null;
+            if (t != null) t.text = "Arena: " + name + "  ›";
+        }
         public Action PlayAgain;
         public Action ChangeCharacter;
         public Action ToggleQuality;
@@ -305,6 +313,10 @@ namespace Oyun
                     $"{size} v {size}", new Color(0.2f, 0.2f, 0.28f), () => { ModeChosen?.Invoke(size); HighlightMode(idx); }, 40);
             }
             HighlightMode(0);
+            // Arena seçimi (sağ üst): tıklayınca sıradaki arena yüklenir
+            arenaButton = Ui.Button("Arena", selectRoot, new Vector2(1f, 1f), new Vector2(-260, -90), new Vector2(440, 80), "",
+                new Color(0.45f, 0.18f, 0.08f, 0.95f), () => ArenaPressed?.Invoke(), 32);
+            SetArenaLabel(ArenaBuilder.ThemeName(ArenaBuilder.Theme));
             Ui.Button("BackMenu", selectRoot, new Vector2(0f, 1f), new Vector2(150, -90), new Vector2(220, 80), "‹ Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 36);
 
             var elements = new[] { Element.Fire, Element.Water, Element.Earth, Element.Air };

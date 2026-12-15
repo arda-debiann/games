@@ -97,7 +97,7 @@ namespace Oyun
 
         // ---------------- Temel yapıcı ----------------
 
-        static ParticleSystem Make(string name, Vector3 pos, Transform parent, bool additive = true)
+        public static ParticleSystem Make(string name, Vector3 pos, Transform parent, bool additive = true)
         {
             var go = new GameObject(name);
             if (parent != null) go.transform.SetParent(parent, false);
@@ -116,7 +116,7 @@ namespace Oyun
             return ps;
         }
 
-        static int N(float count) => Mathf.Max(1, Mathf.RoundToInt(count * Density));
+        public static int N(float count) => Mathf.Max(1, Mathf.RoundToInt(count * Density));
 
         static Gradient Fade(Color a, Color b)
         {
@@ -126,12 +126,12 @@ namespace Oyun
             return g;
         }
 
-        static void ColorOverLife(ParticleSystem ps, Color a, Color b)
+        public static void ColorOverLife(ParticleSystem ps, Color a, Color b)
         {
             var col = ps.colorOverLifetime; col.enabled = true; col.color = Fade(a, b);
         }
 
-        static void Shrink(ParticleSystem ps)
+        public static void Shrink(ParticleSystem ps)
         {
             var sol = ps.sizeOverLifetime; sol.enabled = true;
             sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 1, 1, 0));

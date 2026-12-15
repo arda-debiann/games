@@ -15,8 +15,19 @@ namespace Oyun
     ///   Resources/Oyun/Sky             HDRI gökyüzü
     /// Hiçbiri yoksa kodla üretilen kaya ve dokulara düşer; oyun yine çalışır.
     /// </summary>
-    public static class ArenaBuilder
+    public enum ArenaTheme { Valley, Volcano }
+
+    public static partial class ArenaBuilder
     {
+        /// <summary>Seçili arena (kayıtlı). Değişince Build() yeniden çağrılır.</summary>
+        public static ArenaTheme Theme
+        {
+            get => (ArenaTheme)PlayerPrefs.GetInt("oyun_arena", 0);
+            set { PlayerPrefs.SetInt("oyun_arena", (int)value); PlayerPrefs.Save(); }
+        }
+        public static ArenaTheme BuiltTheme { get; private set; }
+        public static string ThemeName(ArenaTheme t) => t == ArenaTheme.Volcano ? "Volkan Kalderası" : "Rüzgarlı Vadi";
+
         public const float Radius = 30f;        // oynanabilir alanın yarıçapı
         const float TerrainSize = 600f;         // uzaktaki dağlar da görünsün
         const float MaxHeight = 170f;
@@ -27,16 +38,34 @@ namespace Oyun
 
         public static Transform Build()
         {
+            if (root != null) Object.Destroy(root.gameObject);
+            LavaPool.All.Clear();
             root = new GameObject("Arena").transform;
+            BuiltTheme = Theme;
             rockModels = Resources.LoadAll<GameObject>("Oyun/Arena/Rocks");
             treeModels = Resources.LoadAll<GameObject>("Oyun/Arena/Trees");
             var rockMat = Mats.Textured(TexName("cliff", "rock"), new Color(0.42f, 0.4f, 0.38f), 1f, 0.15f);
 
             BuildTerrain();
             BuildBoundary();
+            if (BuiltTheme == ArenaTheme.Volcano) return BuildVolcano(rockMat);
 
             var rnd = new System.Random(7);
 
+            PlaceRocks(rnd, rockMat);
+            PlantTrees(rnd);
+
+            // Çimen öbekleri (oyun alanı + yakın tepeler)
+            GrassField.Density = PlayerPrefs.GetInt("oyun_quality_high", SystemInfo.graphicsMemorySize >= 2048 ? 1 : 0) == 1 ? 1f : 0.4f;
+            GrassField.Create(root, terrain, Radius + 22f);
+
+            BuildAltars(rockMat);
+            SetupLighting();
+            return root;
+        }
+
+        static void PlaceRocks(System.Random rnd, Material rockMat)
+        {
             // Siper kayaları: iki tarafa simetrik kaya kümeleri
             Vector3[] clusters =
             {
@@ -94,12 +123,10 @@ namespace Oyun
                     RockMesh.Spawn(root, p, new Vector3(sz, sz * 0.8f, sz * 1.1f), rockMat, i + 3, collider: false);
             }
 
-            PlantTrees(rnd);
+        }
 
-            // Çimen öbekleri (oyun alanı + yakın tepeler)
-            GrassField.Density = PlayerPrefs.GetInt("oyun_quality_high", SystemInfo.graphicsMemorySize >= 2048 ? 1 : 0) == 1 ? 1f : 0.4f;
-            GrassField.Create(root, terrain, Radius + 22f);
-
+        static void BuildAltars(Material rockMat)
+        {
             // Element sunakları (dört köşede parlayan küreler)
             var els = new[] { Element.Fire, Element.Water, Element.Earth, Element.Air };
             for (int i = 0; i < 4; i++)
@@ -117,8 +144,6 @@ namespace Oyun
                 VfxFactory.Aura(els[i], orb.transform, float.PositiveInfinity, 0.35f);
             }
 
-            SetupLighting();
-            return root;
         }
 
         static string TexName(string preferred, string fallback) =>
@@ -127,7 +152,10 @@ namespace Oyun
         // ---------------- Arazi ----------------
 
         /// <summary>Dünya noktasındaki arazi yüksekliği (oyun alanı y=0 kabul edilir).</summary>
-        static float HeightFunc(float wx, float wz)
+        static float HeightFunc(float wx, float wz) =>
+            BuiltTheme == ArenaTheme.Volcano ? VolcanoHeight(wx, wz) : ValleyHeight(wx, wz);
+
+        static float ValleyHeight(float wx, float wz)
         {
             float d = Mathf.Sqrt(wx * wx + wz * wz);
             // Oyun alanı: çok hafif dalgalı
@@ -164,6 +192,8 @@ namespace Oyun
                 }
             data.SetHeights(0, 0, h);
 
+            if (BuiltTheme == ArenaTheme.Volcano) { VolcanoLayers(data); FinishTerrain(data); return; }
+
             // Doku katmanları: çimen, toprak patika, kaya (dik yamaçlar ve dağlar)
             string g = TexName("grass2", "grass"), p = TexName("path", "dirt"), c = TexName("cliff", "rock");
             var grass = Layer(g, new Color(0.32f, 0.42f, 0.18f), new Color(0.24f, 0.34f, 0.12f), 5f);
@@ -196,7 +226,11 @@ namespace Oyun
                     alpha[z, x, 2] = rock / sum;
                 }
             data.SetAlphamaps(0, 0, alpha);
+            FinishTerrain(data);
+        }
 
+        static void FinishTerrain(TerrainData data)
+        {
             var go = Terrain.CreateTerrainGameObject(data);
             go.name = "Terrain";
             go.transform.SetParent(root);
@@ -333,15 +367,16 @@ namespace Oyun
 
         static void SetupLighting()
         {
+            bool volcano = BuiltTheme == ArenaTheme.Volcano;
             Light sun = null;
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.type == LightType.Directional) { sun = l; break; }
             if (sun == null) sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             // Öğleden sonra güneşi: uzun gölgeler, sıcak ışık
-            sun.transform.rotation = Quaternion.Euler(32f, -40f, 0f);
-            sun.color = new Color(1f, 0.88f, 0.72f);
-            sun.intensity = 1.7f;
+            sun.transform.rotation = volcano ? Quaternion.Euler(18f, -65f, 0f) : Quaternion.Euler(32f, -40f, 0f);
+            sun.color = volcano ? new Color(1f, 0.55f, 0.35f) : new Color(1f, 0.88f, 0.72f);
+            sun.intensity = volcano ? 1.1f : 1.7f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.8f;
 
@@ -352,20 +387,22 @@ namespace Oyun
             {
                 sky = new Material(Shader.Find("Skybox/Cubemap"));
                 sky.SetTexture("_Tex", cube);
-                sky.SetFloat("_Exposure", 1.0f);
+                sky.SetFloat("_Exposure", volcano ? 0.55f : 1.0f);
+                if (volcano) sky.SetColor("_Tint", new Color(0.62f, 0.38f, 0.3f));
             }
             else if (hdri != null && Shader.Find("Skybox/Panoramic") != null)
             {
                 sky = new Material(Shader.Find("Skybox/Panoramic"));
                 sky.SetTexture("_MainTex", hdri);
-                sky.SetFloat("_Exposure", 1.0f);
+                sky.SetFloat("_Exposure", volcano ? 0.55f : 1.0f);
+                if (volcano) sky.SetColor("_Tint", new Color(0.62f, 0.38f, 0.3f));
             }
             else if (Shader.Find("Skybox/Procedural") != null)
             {
                 sky = new Material(Shader.Find("Skybox/Procedural"));
                 sky.SetFloat("_SunSize", 0.035f);
                 sky.SetFloat("_AtmosphereThickness", 1.1f);
-                sky.SetColor("_SkyTint", new Color(0.55f, 0.6f, 0.75f));
+                sky.SetColor("_SkyTint", volcano ? new Color(0.55f, 0.25f, 0.15f) : new Color(0.55f, 0.6f, 0.75f));
                 sky.SetColor("_GroundColor", new Color(0.25f, 0.23f, 0.22f));
                 sky.SetFloat("_Exposure", 1.2f);
             }
@@ -375,7 +412,7 @@ namespace Oyun
                 RenderSettings.sun = sun;
                 // Ortam ışığını gökyüzünden al: gölgeler maviye, güneşli yerler sıcağa çalar (gerçekçi)
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
-                RenderSettings.ambientIntensity = 1.0f;
+                RenderSettings.ambientIntensity = volcano ? 0.8f : 1.0f;
                 DynamicGI.UpdateEnvironment();
             }
             else
@@ -389,8 +426,8 @@ namespace Oyun
             // Hava perspektifi: uzaktaki dağlar maviye ve soluğa döner
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.66f, 0.73f, 0.82f);
-            RenderSettings.fogDensity = 0.0042f;
+            RenderSettings.fogColor = volcano ? new Color(0.3f, 0.17f, 0.12f) : new Color(0.66f, 0.73f, 0.82f);
+            RenderSettings.fogDensity = volcano ? 0.005f : 0.0042f;
         }
 
         public static Vector3 SpawnPoint(int team) => SpawnPoint(team, 0, 1);
