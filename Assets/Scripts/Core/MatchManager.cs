@@ -106,7 +106,10 @@ namespace Oyun
             else Sfx.Play(CastSound(f.Element), f.transform.position + Vector3.up, index == 0 ? vol * 0.7f : vol);
             if (sk.IsUltimate) Sfx.Play("ult", f.transform.position, vol);
             // Özel yetenek ve ultide yeteneğin adı karakterin üstünde belirir (temel saldırıda değil, ekran dolmasın)
-            if (index == 0) return;
+            // Kendi yazın ekranın ortasını kapatıyordu: sadece başkalarınınkini göster; atılmada yazı yok
+            if (index == 0 || f.IsLocal || f.Skills[index].Kind == SkillKind.Dash) return;
+            var cam = Camera.main;
+            if (cam != null && (f.transform.position - cam.transform.position).sqrMagnitude > 45f * 45f) return;
             SkillCallout.Spawn(f, f.Skills[index].Name, f.Skills[index].IsUltimate);
         }
 

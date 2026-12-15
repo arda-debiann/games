@@ -36,7 +36,7 @@ namespace Oyun
             tm.text = skillName.ToUpper(new System.Globalization.CultureInfo("tr-TR"));
             tm.font = Ui.DefaultFont;
             tm.fontSize = 64;
-            tm.characterSize = ultimate ? 0.075f : 0.055f;
+            tm.characterSize = ultimate ? 0.06f : 0.045f;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.BoldAndItalic;
@@ -58,8 +58,10 @@ namespace Oyun
             t += Time.deltaTime;
             if (follow != null) transform.position = follow.position + Vector3.up * (3.1f + lift + t * 0.5f);
             // Önce büyük "pat" diye çıkar, sonra normale iner
-            transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, baseScale, Time.deltaTime * 12f);
             var cam = Camera.main;
+            // Uzaklığa göre ölçek: ekranda hep aynı, makul boyutta kalsın (yakındaki yazı ekranı kaplamasın)
+            float distK = cam != null ? Mathf.Clamp(Vector3.Distance(cam.transform.position, transform.position) / 14f, 0.35f, 2.5f) : 1f;
+            transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, baseScale * distK, Time.deltaTime * 12f);
             if (cam != null)
             {
                 transform.rotation = cam.transform.rotation;
@@ -73,7 +75,7 @@ namespace Oyun
                         transform.position = cam.ViewportToWorldPoint(new Vector3(cx, cy, vp.z));
                 }
             }
-            var c = color; c.a = 1f - Mathf.Clamp01((t - 1.0f) / 0.4f);
+            var c = color; c.a = 0.9f * (1f - Mathf.Clamp01((t - 1.0f) / 0.4f));
             text.color = c;
             if (t > 1.4f) Destroy(gameObject);
         }

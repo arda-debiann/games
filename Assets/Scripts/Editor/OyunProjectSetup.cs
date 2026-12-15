@@ -112,6 +112,16 @@ namespace Oyun.EditorTools
             var t = UnityEditor.BuildTarget.StandaloneWindows64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(t, false);
             PlayerSettings.SetGraphicsAPIs(t, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
+
+            // Arazi "instanced" çiziliyor: bu shader varyantları derlemeden atılırsa .exe'de ZEMİN GÖRÜNMEZ.
+            // Instancing Variants = Keep All (2)
+            var gs = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (gs != null && gs.Length > 0)
+            {
+                var so = new SerializedObject(gs[0]);
+                var prop = so.FindProperty("m_InstancingStripping");
+                if (prop != null && prop.intValue != 2) { prop.intValue = 2; so.ApplyModifiedProperties(); }
+            }
         }
 
         static void EnsureAlwaysIncludedShaders()
