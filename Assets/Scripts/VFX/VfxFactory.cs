@@ -84,6 +84,8 @@ namespace Oyun
             return p;
         }
 
+        static readonly List<Light> activeLights = new List<Light>();
+
         public static GameObject SpawnPrefab(string name, Vector3 pos, Quaternion rot, Transform parent, float lifetime, float scale = 1f)
         {
             var prefab = LoadPrefab(name);
@@ -91,6 +93,26 @@ namespace Oyun
             var go = Object.Instantiate(prefab, pos, rot, parent);
             go.transform.localScale = prefab.transform.localScale * scale;
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            if (Density < 1f)
+            {
+                // Düşük kalite: hazır efektlerdeki nokta ışıkları kapalı, parçacık sayısı azaltılmış
+                foreach (var l in go.GetComponentsInChildren<Light>()) l.enabled = false;
+                foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
+                {
+                    var m = ps.main; m.maxParticles = Mathf.Max(4, Mathf.RoundToInt(m.maxParticles * Density));
+                    var em = ps.emission; em.rateOverTimeMultiplier *= Density; 
+                }
+            }
+            else
+            {
+                // Yüksek kalitede bile aynı anda en fazla 8 efekt ışığı
+                activeLights.RemoveAll(x => x == null);
+                foreach (var l in go.GetComponentsInChildren<Light>())
+                {
+                    if (activeLights.Count >= 8) l.enabled = false;
+                    else activeLights.Add(l);
+                }
+            }
             if (!float.IsInfinity(lifetime) && lifetime > 0f) Object.Destroy(go, lifetime);
             return go;
         }

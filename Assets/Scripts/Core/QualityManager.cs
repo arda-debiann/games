@@ -92,7 +92,7 @@ namespace Oyun
         public void Apply(bool high)
         {
             High = high; // kaydetme sadece kullanıcı seçince (Toggle)
-            VfxFactory.Density = high ? 1f : 0.5f;
+            VfxFactory.Density = high ? 1f : 0.35f;
             GrassField.Density = high ? 1f : 0.4f;
 
             var camData = cam != null ? cam.GetUniversalAdditionalCameraData() : null;
@@ -107,6 +107,7 @@ namespace Oyun
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
                 urp.renderScale = high ? 1f : 0.75f;
+                urp.supportsHDR = high; // düşükte HDR kapalı (bloom zaten kapalı)
                 urp.shadowDistance = high ? 50f : 30f;   // yakın gölgeler net olsun
             }
         }

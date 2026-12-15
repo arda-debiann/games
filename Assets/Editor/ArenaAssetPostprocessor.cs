@@ -33,7 +33,7 @@ public class ArenaAssetPostprocessor : AssetPostprocessor
         return null;
     }
 
-    public override uint GetVersion() => 4;
+    public override uint GetVersion() => 5;
 
     // ---------- Dokular ----------
     void OnPreprocessTexture()
@@ -73,6 +73,14 @@ public class ArenaAssetPostprocessor : AssetPostprocessor
     void OnPreprocessModel()
     {
         if (!InArena(assetPath)) return;
+        // Agac/kaya modelleri sadece LOD0 iceriyor (agac basi milyonlarca ucgen). Unity 6.2+ "Mesh LOD" ile
+        // otomatik detay seviyeleri uret: uzaktaki agaclar az ucgenle cizilir. Eski surumlerde ozellik yoksa atlanir.
+        string cat = Category(assetPath);
+        if (cat == "Trees" || cat == "Rocks")
+        {
+            var prop = typeof(ModelImporter).GetProperty("generateMeshLods");
+            if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool)) prop.SetValue(assetImporter, true);
+        }
         if (!assetImporter.importSettingsMissing) return;
         var mi = (ModelImporter)assetImporter;
         mi.useFileScale = true;
