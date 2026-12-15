@@ -139,7 +139,7 @@ namespace Oyun.EditorTools
                 // Arazinin uzak kısmı ve doku birleştirme için gizli shader'lar (derlemede atılırsa zemin koyu/düz görünür)
                 "Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)",
                 "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)",
-                "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Rendering)",
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)",
             };
             var gs = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
             if (gs == null) return;

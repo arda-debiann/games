@@ -239,7 +239,7 @@ namespace Oyun
             terrain = go.GetComponent<Terrain>();
             terrain.heightmapPixelError = 6f;
             terrain.basemapDistance = 90f;
-            terrain.drawInstanced = true;
+            terrain.drawInstanced = false; // true iken derlenmiş oyunda normal haritası üretilmiyor, zemin karanlık kalıyordu
             terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var tmat = Shader.Find("Universal Render Pipeline/Terrain/Lit");
             if (tmat != null) terrain.materialTemplate = new Material(tmat);
