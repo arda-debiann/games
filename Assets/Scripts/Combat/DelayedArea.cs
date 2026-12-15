@@ -27,6 +27,7 @@ namespace Oyun
             {
                 // Kasırga: süre boyunca içeri çeker ve parça parça hasar verir
                 VfxFactory.Tornado(caster.Element, pos, s.Radius, s.Duration);
+                ElementCombos.Register(caster, caster.Element, pos, s.Radius, s.Duration + 1f);
                 int ticks = 5;
                 for (int i = 0; i < ticks; i++)
                 {

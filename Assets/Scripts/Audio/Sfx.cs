@@ -64,26 +64,58 @@ namespace Oyun
             src.PlayOneShot(Get(name), volume);
         }
 
-        /// <summary>Dünyada bir noktadan gelen ses (uzaklaştıkça kısılır). Her çalışta perde biraz değişir, tekrar hissi azalır.</summary>
+        /// <summary>Dünyada bir noktadan gelen ses (uzaklaştıkça kısılır). Her çalışta perde biraz değişir, tekrar hissi azalır.
+        /// Konumlu sesler hazır havuzdan çalınır (her seste yeni obje yaratılmaz). Aynı ses 50 ms içinde
+        /// en fazla 2 kez çalar: 8 kişilik kavgada sesler üst üste binip cızırdamasın.</summary>
         public static void Play(string name, Vector3 pos, float volume = 1f, float pitchVariation = 0.08f)
         {
             if (instance == null) Init();
             var clip = Get(name);
             if (clip == null) return;
-            var src = instance.NextSource();
-            // AudioSource'lar aynı objede: konumlu ses için geçici obje
-            var go = new GameObject("Sfx_" + name);
-            go.transform.position = pos;
-            var s = go.AddComponent<AudioSource>();
+            float now = Time.unscaledTime;
+            if (instance.lastPlay.TryGetValue(name, out var lp) && now - lp.time < 0.05f)
+            {
+                if (lp.count >= 2) return;
+                instance.lastPlay[name] = (lp.time, lp.count + 1);
+            }
+            else instance.lastPlay[name] = (now, 1);
+            var s = instance.NextSpatial();
+            s.transform.position = pos;
+            s.Stop();
             s.clip = clip;
             s.volume = volume;
             s.pitch = 1f + Random.Range(-pitchVariation, pitchVariation);
-            s.spatialBlend = 0.85f;
-            s.rolloffMode = AudioRolloffMode.Linear;
-            s.minDistance = src.minDistance; s.maxDistance = src.maxDistance;
-            s.dopplerLevel = 0f;
             s.Play();
-            Destroy(go, clip.length / Mathf.Max(0.5f, s.pitch) + 0.1f);
+        }
+
+        readonly Dictionary<string, (float time, int count)> lastPlay = new Dictionary<string, (float, int)>();
+        readonly List<AudioSource> spatial = new List<AudioSource>();
+        int nextSpatial;
+
+        AudioSource NextSpatial()
+        {
+            if (spatial.Count < 32)
+            {
+                var go = new GameObject("Sfx3D_" + spatial.Count);
+                go.transform.SetParent(transform, false);
+                var src = go.AddComponent<AudioSource>();
+                src.playOnAwake = false;
+                src.spatialBlend = 0.85f;
+                src.rolloffMode = AudioRolloffMode.Linear;
+                src.minDistance = 6f; src.maxDistance = 70f;
+                src.dopplerLevel = 0f;
+                spatial.Add(src);
+                return src;
+            }
+            // Boşta olanı bul; yoksa en eskisini kullan
+            for (int i = 0; i < spatial.Count; i++)
+            {
+                int k = (nextSpatial + i) % spatial.Count;
+                if (!spatial[k].isPlaying) { nextSpatial = (k + 1) % spatial.Count; return spatial[k]; }
+            }
+            var s = spatial[nextSpatial];
+            nextSpatial = (nextSpatial + 1) % spatial.Count;
+            return s;
         }
 
         AudioSource NextSource()
@@ -130,6 +162,12 @@ namespace Oyun
                 case "win":         d = Arpeggio(new[] { 523f, 659f, 784f, 1046f }, 0.16f, 0.45f); break;
                 case "lose":        d = Arpeggio(new[] { 392f, 330f, 262f, 196f }, 0.2f, 0.4f); break;
                 case "wind_loop":   d = WindLoop(rnd, 6f); break;
+                // Oynanış güncellemesi sesleri
+                case "combo":       d = Mix(Arpeggio(new[] { 660f, 880f, 1320f }, 0.07f, 0.35f), Whoosh(rnd, 0.4f, 600f, 3000f, 0.4f)); break;
+                case "streak":      d = Mix(Arpeggio(new[] { 523f, 784f, 1046f, 1568f }, 0.08f, 0.4f), Boom(rnd, 0.5f, 0.35f)); break;
+                case "thunder":     d = Mix(Noise(rnd, 1.4f, 3000f, 0.25f, 0.9f, crackle: 0.8f), Boom(rnd, 1.6f, 0.9f)); break;
+                case "warning":     d = Mix(Tone(0.22f, 740f, 740f, 0.35f), Tone(0.5f, 520f, 520f, 0.3f)); break;
+                case "rumble":      d = Mix(Thump(1.6f, 45f, 30f, 0.8f), Noise(rnd, 1.6f, 300f, 0.4f, 0.5f)); break;
                 default:            d = Tone(0.1f, 600f, 600f, 0.3f); break;
             }
             var clip = AudioClip.Create(name, d.Length, 1, Rate, false);

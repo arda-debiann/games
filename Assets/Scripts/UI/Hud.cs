@@ -25,7 +25,6 @@ namespace Oyun
         float bigTextTimer, comboTimer, killTimer;
         int combo;
         Text feedText;
-        readonly Text[] statCols = new Text[4];
         readonly System.Collections.Generic.List<(string text, float time)> killFeed = new System.Collections.Generic.List<(string, float)>();
         Image damageEdge;
         float damageFlash;
@@ -39,6 +38,12 @@ namespace Oyun
         public Action ArenaPressed;
         Text spectateText;
         float skillAlpha = 1f;
+        // Oynanış güncellemesi: ulti barı, seri eleme yazısı, kombo ve harita olayı bildirimleri
+        Image ultFill, ultGlow;
+        Text ultLabel, streakText, comboBanner, eventText;
+        float streakTimer, comboBannerTimer, eventTimer;
+        Image resultBg, resultPanel;
+        Text resultSub, resultSummary;
 
         /// <summary>Ölünce altta küçük "İzliyorsun: X" yazısı (ekranın ortasını kapatmaz). Boş = gizle.</summary>
         public void SetSpectating(string name) { if (spectateText != null) spectateText.text = string.IsNullOrEmpty(name) ? "" : "İZLİYORSUN: " + name; }
@@ -98,6 +103,21 @@ namespace Oyun
             killText = Ui.Text("Kill", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -215), new Vector2(900, 50), "", 34);
             feedText = Ui.Text("Feed", battleRoot, new Vector2(1, 1), new Vector2(-260, -260), new Vector2(460, 200), "", 28, TextAnchor.UpperRight);
             feedText.supportRichText = true;
+            BuildUltBar();
+            // Seri eleme (İKİLİ ELEME! ...): üst ortada, element renginde, 2 sn
+            streakText = Ui.Text("Streak", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -290), new Vector2(1200, 100), "", 72);
+            streakText.fontStyle = FontStyle.BoldAndItalic;
+            streakText.supportRichText = true;
+            var so = streakText.gameObject.AddComponent<Outline>(); so.effectColor = new Color(0, 0, 0, 0.8f); so.effectDistance = new Vector2(3, -3);
+            // Element kombosu bildirimi
+            comboBanner = Ui.Text("ComboBanner", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -375), new Vector2(1200, 70), "", 44);
+            comboBanner.fontStyle = FontStyle.Bold;
+            comboBanner.supportRichText = true;
+            comboBanner.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
+            // Harita olayı uyarısı
+            eventText = Ui.Text("EventWarn", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -440), new Vector2(1200, 60), "", 40);
+            eventText.fontStyle = FontStyle.Bold;
+            eventText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
 
             var q = Ui.Button("Quality", root, new Vector2(1, 1), new Vector2(-120, -150), new Vector2(200, 70), "", new Color(0, 0, 0, 0.45f), () => ToggleQuality?.Invoke(), 28);
             qualityLabel = q.GetComponentInChildren<Text>();
@@ -241,6 +261,112 @@ namespace Oyun
             }
         }
 
+        void BuildUltBar()
+        {
+            // Alt ortada ulti barı: hasar ve elemeyle dolar, 100 olunca ulti hazır
+            var bg = Ui.Image("UltBg", battleRoot, new Vector2(0.5f, 0), new Vector2(0, 130), new Vector2(560, 34), new Color(0, 0, 0, 0.6f));
+            bg.raycastTarget = false;
+            ultGlow = Ui.Image("UltGlow", bg.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(580, 54), new Color(1f, 0.8f, 0.3f, 0f));
+            ultGlow.raycastTarget = false;
+            ultGlow.transform.SetAsFirstSibling();
+            ultFill = Ui.Image("UltFill", bg.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(550, 24), Color.white);
+            ultFill.sprite = Ui.White;
+            ultFill.type = Image.Type.Filled;
+            ultFill.fillMethod = Image.FillMethod.Horizontal;
+            ultFill.raycastTarget = false;
+            ultLabel = Ui.Text("UltLabel", bg.transform, new Vector2(0.5f, 0.5f), new Vector2(0, 38), new Vector2(560, 40), "ULTİ 0%", 28);
+            ultLabel.fontStyle = FontStyle.Bold;
+        }
+
+        void UpdateUltBar(Fighter player)
+        {
+            if (ultFill == null) return;
+            float k = player.UltCharge / Fighter.UltMax;
+            ultFill.fillAmount = Mathf.MoveTowards(ultFill.fillAmount, k, Time.deltaTime * 1.5f);
+            var c = ElementInfo.MainColor(player.Element);
+            if (player.UltReady)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 7f);
+                ultFill.color = Color.Lerp(c, Color.white, 0.25f + pulse * 0.35f);
+                ultGlow.color = new Color(c.r, c.g, c.b, 0.35f + pulse * 0.4f);
+                ultLabel.text = TouchMode ? "ULTİ HAZIR!" : "ULTİ HAZIR!  (Q)";
+                ultLabel.color = new Color(1f, 0.9f, 0.4f);
+            }
+            else
+            {
+                ultFill.color = Color.Lerp(c, Color.white, 0.1f);
+                ultGlow.color = new Color(0, 0, 0, 0);
+                ultLabel.text = "ULTİ " + Mathf.FloorToInt(k * 100f) + "%";
+                ultLabel.color = new Color(1f, 1f, 1f, 0.85f);
+            }
+        }
+
+        public static string StreakTitle(int streak) => streak switch
+        {
+            2 => "İKİLİ ELEME!",
+            3 => "ÜÇLÜ ELEME!",
+            4 => "DURDURULAMAZ!",
+            _ => "ELEMENT USTASI!",
+        };
+
+        /// <summary>Seri eleme yazısı (2 sn). Herkesinki görünür; seninki daha büyük.</summary>
+        public void ShowStreak(Fighter killer, int streak)
+        {
+            if (streak < 2 || streakText == null) return;
+            var c = Color.Lerp(ElementInfo.MainColor(killer.Element), Color.white, 0.15f);
+            string hex = ColorUtility.ToHtmlStringRGB(c);
+            bool mine = killer == trackedPlayer;
+            streakText.text = mine ? $"<color=#{hex}>{StreakTitle(streak)}</color>"
+                                   : $"<size=44>{Colored(killer)}</size>\n<color=#{hex}>{StreakTitle(streak)}</color>";
+            streakText.fontSize = mine ? 80 : 58;
+            streakText.transform.localScale = Vector3.one * 1.8f;
+            streakTimer = 2f;
+            Sfx.Play2D("streak", mine ? 0.8f : 0.45f, 0.9f + Mathf.Min(streak, 5) * 0.06f);
+        }
+
+        /// <summary>Element kombosu bildirimi: "ATEŞ FIRTINASI! (Ateş + Rüzgar)".</summary>
+        public void ShowCombo(string title, string recipe, Color c)
+        {
+            if (comboBanner == null) return;
+            comboBanner.text = $"<color=#{ColorUtility.ToHtmlStringRGB(c)}>{title}</color>  <size=30><color=#ffffffcc>{recipe}</color></size>";
+            comboBanner.transform.localScale = Vector3.one * 1.4f;
+            comboBannerTimer = 2f;
+        }
+
+        /// <summary>Harita olayı uyarısı (yanıp söner).</summary>
+        public void ShowEventWarning(string text, Color c)
+        {
+            if (eventText == null) return;
+            eventText.text = "DİKKAT: " + text;
+            eventText.color = c;
+            eventTimer = 3f;
+        }
+
+        void TickBanners()
+        {
+            float dt = Time.deltaTime;
+            if (streakTimer > 0f)
+            {
+                streakTimer -= dt;
+                streakText.transform.localScale = Vector3.Lerp(streakText.transform.localScale, Vector3.one, dt * 10f);
+                var col = streakText.color; col.a = Mathf.Clamp01(streakTimer / 0.4f); streakText.color = col;
+                if (streakTimer <= 0f) streakText.text = "";
+            }
+            if (comboBannerTimer > 0f)
+            {
+                comboBannerTimer -= dt;
+                comboBanner.transform.localScale = Vector3.Lerp(comboBanner.transform.localScale, Vector3.one, dt * 10f);
+                var col = comboBanner.color; col.a = Mathf.Clamp01(comboBannerTimer / 0.4f); comboBanner.color = col;
+                if (comboBannerTimer <= 0f) comboBanner.text = "";
+            }
+            if (eventTimer > 0f)
+            {
+                eventTimer -= dt;
+                var col = eventText.color; col.a = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.time * 6f)); eventText.color = col;
+                if (eventTimer <= 0f) eventText.text = "";
+            }
+        }
+
         /// <summary>Takım rengiyle isim: senin takımın mavi, rakip kırmızı, sen sarı.</summary>
         static string TeamName(Fighter f)
         {
@@ -372,25 +498,37 @@ namespace Oyun
 
         void BuildResult()
         {
-            var bg = Ui.Image("Result", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.75f));
-            resultRoot = bg.rectTransform;
+            // Sol taraf açık kalır (kamera karakterini gösterir), sağda istatistik paneli
+            resultBg = Ui.Image("Result", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.35f), Ui.Vignette);
+            resultRoot = resultBg.rectTransform;
             resultRoot.anchorMin = Vector2.zero; resultRoot.anchorMax = Vector2.one; resultRoot.offsetMin = resultRoot.offsetMax = Vector2.zero;
-            resultText = Ui.Text("Text", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 420), new Vector2(1600, 160), "", 100);
+            resultPanel = Ui.Image("Panel", resultRoot, new Vector2(1f, 0.5f), new Vector2(-640, 0), new Vector2(1200, 1000), new Color(0.05f, 0.05f, 0.08f, 0.82f));
+            var panel = resultPanel.transform;
+            resultText = Ui.Text("Text", panel, new Vector2(0.5f, 1f), new Vector2(0, -90), new Vector2(1180, 150), "", 120);
             resultText.fontStyle = FontStyle.Bold;
+            resultText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+            resultSub = Ui.Text("Sub", panel, new Vector2(0.5f, 1f), new Vector2(0, -175), new Vector2(1180, 50), "", 34);
+            resultSub.supportRichText = true;
             // İstatistik tablosu: her sütun ayrı yazı (hizalı dursun)
-            float[] colX = { -330f, 150f, 330f, 510f };
-            float[] colW = { 620f, 180f, 180f, 200f };
-            for (int i = 0; i < 4; i++)
+            string[] heads = { "OYUNCU", "ELEME", "ÖLÜM", "HASAR", "İYİLEŞ.", "YETENEK", "SKOR" };
+            float[] colX = { -330f, -20f, 90f, 210f, 340f, 460f, 570f };
+            float[] colW = { 520f, 110f, 110f, 130f, 130f, 120f, 110f };
+            System.Array.Resize(ref statColsExt, heads.Length);
+            for (int i = 0; i < heads.Length; i++)
             {
-                statCols[i] = Ui.Text("StatCol" + i, resultRoot, new Vector2(0.5f, 0.5f), new Vector2(colX[i], 130), new Vector2(colW[i], 400), "", 27,
+                statColsExt[i] = Ui.Text("StatCol" + i, panel, new Vector2(0.5f, 1f), new Vector2(colX[i], -470), new Vector2(colW[i], 520), "", 26,
                     i == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperCenter);
-                statCols[i].supportRichText = true;
+                statColsExt[i].supportRichText = true;
             }
-            Ui.Button("Again", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(-260, -170), new Vector2(460, 120), "Tekrar Oyna", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 46);
-            Ui.Button("Change", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(260, -170), new Vector2(460, 120), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 46);
-            Ui.Button("Menu", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, -320), new Vector2(460, 100), "Ana Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 42);
+            resultSummary = Ui.Text("Summary", panel, new Vector2(0.5f, 0f), new Vector2(0, 260), new Vector2(1150, 120), "", 28);
+            resultSummary.supportRichText = true;
+            Ui.Button("Again", panel, new Vector2(0.5f, 0f), new Vector2(-300, 110), new Vector2(360, 100), "TEKRAR OYNA", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 40);
+            Ui.Button("Change", panel, new Vector2(0.5f, 0f), new Vector2(80, 110), new Vector2(360, 100), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 34);
+            Ui.Button("Menu", panel, new Vector2(0.5f, 0f), new Vector2(420, 110), new Vector2(260, 100), "ANA MENÜ", new Color(0.15f, 0.16f, 0.24f, 0.95f), () => BackToMenu?.Invoke(), 34);
             resultRoot.gameObject.SetActive(false);
         }
+
+        Text[] statColsExt = new Text[0];
 
         // ---------- Dışarıdan çağrılanlar ----------
 
@@ -422,6 +560,8 @@ namespace Oyun
             BuildTeamDots(allies.Count, enemies.Count);
             combo = 0; comboTimer = 0f; comboText.text = ""; killText.text = "";
             killFeed.Clear(); feedText.text = "";
+            streakText.text = ""; comboBanner.text = ""; eventText.text = ""; streakTimer = comboBannerTimer = eventTimer = 0f;
+            if (ultFill != null) ultFill.fillAmount = 0f;
             for (int i = 0; i < SkillButtons.Length; i++)
             {
                 SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, player.Skills[i].IsUltimate ? 0.0f : i == 3 ? 0.55f : 0.25f);
@@ -433,27 +573,60 @@ namespace Oyun
         public void ShowResult(bool playerWon, System.Collections.Generic.List<Fighter> allies, System.Collections.Generic.List<Fighter> enemies)
         {
             resultRoot.gameObject.SetActive(true);
+            battleRoot.gameObject.SetActive(false);
             bigText.text = ""; bigTextTimer = 0f; killText.text = ""; // raunt yazısı sonuç ekranının arkasında kalmasın
-            // Maç istatistikleri ve en iyi oyuncu (MVP)
+            Color gold = new Color(1f, 0.82f, 0.25f), red = new Color(0.75f, 0.1f, 0.08f);
+            Color accent = playerWon ? gold : red;
+            resultBg.color = playerWon ? new Color(0.35f, 0.25f, 0.02f, 0.35f) : new Color(0.3f, 0.0f, 0.0f, 0.45f);
+            resultPanel.color = playerWon ? new Color(0.09f, 0.07f, 0.02f, 0.86f) : new Color(0.09f, 0.02f, 0.02f, 0.88f);
+            resultText.text = playerWon ? "ZAFER" : "MAĞLUBİYET";
+            resultText.color = playerWon ? gold : new Color(0.9f, 0.18f, 0.15f);
+            resultText.transform.localScale = Vector3.one * 1.6f;
+            string accHex = ColorUtility.ToHtmlStringRGB(Color.Lerp(accent, Color.white, 0.25f));
+            resultSub.text = $"<color=#{accHex}>Kazanan: {(playerWon ? "SENİN TAKIMIN (Mavi)" : "RAKİP TAKIM (Kırmızı)")}</color>";
+
+            // Maç istatistikleri, MVP, en çok hasar veren element, takım skorları
             Fighter mvp = null; float best = -1f;
-            var cols = new System.Text.StringBuilder[4];
-            for (int i = 0; i < 4; i++) cols[i] = new System.Text.StringBuilder();
-            cols[0].AppendLine("<b>OYUNCU</b>"); cols[1].AppendLine("<b>ELEME</b>"); cols[2].AppendLine("<b>ÖLÜM</b>"); cols[3].AppendLine("<b>HASAR</b>");
+            var cols = new System.Text.StringBuilder[statColsExt.Length];
+            for (int i = 0; i < cols.Length; i++) cols[i] = new System.Text.StringBuilder();
+            string[] heads = { "OYUNCU", "ELEME", "ÖLÜM", "HASAR", "İYİLEŞ.", "YETENEK", "SKOR" };
+            for (int i = 0; i < cols.Length; i++) cols[i].AppendLine($"<color=#{accHex}><b>{heads[i]}</b></color>");
+            var elementDamage = new float[4];
+            float scoreA = 0f, scoreB = 0f;
             foreach (var list in new[] { allies, enemies })
+            {
                 foreach (var f in list)
                 {
-                    float score = f.DamageDealt + f.Kills * 300f;
-                    if (score > best) { best = score; mvp = f; }
+                    if (f.Score > best) { best = f.Score; mvp = f; }
+                    elementDamage[(int)f.Element] += f.DamageDealt;
+                    if (f.Team == 0) scoreA += f.Score; else scoreB += f.Score;
+                    bool me = f == trackedPlayer;
+                    string open = me ? $"<color=#{accHex}>" : "", close = me ? "</color>" : "";
                     cols[0].AppendLine(TeamName(f));
-                    cols[1].AppendLine(f.Kills.ToString());
-                    cols[2].AppendLine(f.Deaths.ToString());
-                    cols[3].AppendLine(Mathf.RoundToInt(f.DamageDealt).ToString());
+                    cols[1].AppendLine(open + f.Kills + close);
+                    cols[2].AppendLine(open + f.Deaths + close);
+                    cols[3].AppendLine(open + Mathf.RoundToInt(f.DamageDealt) + close);
+                    cols[4].AppendLine(open + Mathf.RoundToInt(f.HealingDone) + close);
+                    cols[5].AppendLine(open + f.SkillsUsed + close);
+                    cols[6].AppendLine(open + Mathf.RoundToInt(f.Score) + close);
                 }
-            if (mvp != null) cols[0].AppendLine($"\n<color=#ffd24d><b>MVP: {mvp.DisplayName}</b></color> {(mvp.Team == 0 ? "(senin takımın)" : "(rakip takım)")}");
-            for (int i = 0; i < 4; i++) statCols[i].text = cols[i].ToString();
-            resultText.text = playerWon ? "ZAFER!" : "YENİLDİN";
-            resultText.color = playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.35f);
+                for (int i = 0; i < cols.Length; i++) cols[i].AppendLine(); // iki takım arasında boşluk
+            }
+            for (int i = 0; i < cols.Length; i++) statColsExt[i].text = cols[i].ToString();
+
+            int topEl = 0;
+            for (int i = 1; i < 4; i++) if (elementDamage[i] > elementDamage[topEl]) topEl = i;
+            var topColor = ColorUtility.ToHtmlStringRGB(Color.Lerp(ElementInfo.MainColor((Element)topEl), Color.white, 0.3f));
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"MAÇ SKORU:  <color=#7fc4ff><b>{Mathf.RoundToInt(scoreA)}</b></color>  -  <color=#ff7a6e><b>{Mathf.RoundToInt(scoreB)}</b></color>" +
+                          $"      EN ÇOK HASAR VEREN ELEMENT: <color=#{topColor}><b>{ElementInfo.ElementName((Element)topEl).ToUpper()}</b></color> ({Mathf.RoundToInt(elementDamage[topEl])})");
+            if (mvp != null)
+                sb.Append($"<color=#ffd24d><b>MVP: {mvp.DisplayName}</b></color> {(mvp.Team == 0 ? "(senin takımın)" : "(rakip takım)")}  •  {mvp.Kills} eleme, {Mathf.RoundToInt(mvp.DamageDealt)} hasar");
+            resultSummary.text = sb.ToString();
+            resultAnim = 0f;
         }
+
+        float resultAnim = 1f;
 
         public void SetQualityLabel(bool high) => qualityLabel.text = high ? "Kalite: Yüksek" : "Kalite: Düşük";
 
@@ -491,6 +664,7 @@ namespace Oyun
             scoreText.text = $"{playerWins} - {enemyWins}";
             for (int i = 0; i < SkillButtons.Length; i++)
                 SkillButtons[i].SetCooldown(player.CooldownFraction(i), player.CooldownRemaining(i));
+            UpdateUltBar(player);
         }
 
         static void SetHp(Image fill, Image lag, float k)
@@ -546,6 +720,12 @@ namespace Oyun
                 if (killTimer <= 0f) killText.text = "";
             }
 
+            TickBanners();
+            if (resultAnim < 1f && resultText != null)
+            {
+                resultAnim += Time.unscaledDeltaTime;
+                resultText.transform.localScale = Vector3.Lerp(resultText.transform.localScale, Vector3.one, Time.unscaledDeltaTime * 6f);
+            }
             if (bigTextTimer > 0f)
             {
                 bigTextTimer -= Time.deltaTime;

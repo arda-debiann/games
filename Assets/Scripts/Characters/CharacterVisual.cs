@@ -325,6 +325,22 @@ namespace Oyun
             animator.SetTrigger("Attack");
         }
 
+        /// <summary>Maç sonu: kazanınca zafer, kaybedince yenilgi animasyonu (yoksa büyü pozu / hiçbir şey).</summary>
+        public void PlayEndPose(bool won)
+        {
+            if (dead) return;
+            castPunch = 1f;
+            if (fighter != null) VfxFactory.Aura(fighter.Element, transform, 3f, 1.1f);
+            if (animator == null) return;
+            if (won)
+            {
+                if (Has("Victory")) { animator.SetTrigger("Victory"); return; }
+                if (Has("Cast")) animator.SetInteger("Cast", 3);
+                animator.SetTrigger("Attack");
+            }
+            else if (Has("Defeat")) animator.SetTrigger("Defeat");
+        }
+
         public void FlashHit()
         {
             hitFlash = 1f;
@@ -374,7 +390,7 @@ namespace Oyun
                 if (cam != null) hpBar.rotation = cam.transform.rotation;
                 float k = fighter.Health / fighter.MaxHealth;
                 if (!Mathf.Approximately(k, lastHp)) { lastHp = k; hpFill.localScale = new Vector3(Mathf.Max(0.001f, k), 1, 1); }
-                hpBar.gameObject.SetActive(!dead);
+                hpBar.gameObject.SetActive(!dead && !(fighter.InFog && fighter.Team != 0)); // sisteki rakibin can barı görünmez
             }
 
             if (animator != null && facingCheckFrames > 0 && --facingCheckFrames == 0) FixModelFacing();

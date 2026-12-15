@@ -33,6 +33,7 @@ namespace Oyun
         bool autoTest;
         float powerTimer;
         int powerIndex;
+        MapEvents mapEvents;
         static readonly Vector3[] PowerSpots = { new Vector3(0, 0, 6), new Vector3(0, 0, -6), new Vector3(8, 0, 13), new Vector3(-8, 0, -13) };
 
         void Start()
@@ -80,9 +81,41 @@ namespace Oyun
             }
             Fighter.AnySkillUsed += OnAnySkillUsed;
             Fighter.AnyHit += OnAnyHit;
+            Fighter.AnyKill += OnAnyKill;
+            ElementCombos.Triggered += OnCombo;
+            MapEvents.Warning += OnMapWarning;
         }
 
-        void OnDestroy() { Fighter.AnySkillUsed -= OnAnySkillUsed; Fighter.AnyHit -= OnAnyHit; }
+        void OnDestroy()
+        {
+            Fighter.AnySkillUsed -= OnAnySkillUsed; Fighter.AnyHit -= OnAnyHit; Fighter.AnyKill -= OnAnyKill;
+            ElementCombos.Triggered -= OnCombo;
+            MapEvents.Warning -= OnMapWarning;
+        }
+
+        void OnAnyKill(Fighter killer, Fighter victim, int streak)
+        {
+            if (roundActive && streak >= 2) hud.ShowStreak(killer, streak);
+        }
+
+        void OnCombo(Fighter owner, ComboKind kind, Vector3 pos)
+        {
+            if (!roundActive) return;
+            // Uzaktaki kombolar ekranı doldurmasın: senin takımın veya yakındaysa göster
+            var cam = Camera.main;
+            bool near = cam != null && (pos - cam.transform.position).sqrMagnitude < 40f * 40f;
+            if (owner != null && (owner.Team == 0 || near))
+                hud.ShowCombo(ElementCombos.Title(kind), ElementCombos.Recipe(kind), ElementCombos.ColorOf(kind));
+        }
+
+        void OnMapWarning(string text, Color c) { if (roundActive) hud.ShowEventWarning(text, c); }
+
+        void StopWorldEffects()
+        {
+            if (mapEvents != null) mapEvents.StopEvents();
+            ElementCombos.Clear();
+            ComboZone.ReleaseAll();
+        }
 
         void OnAnyHit(Fighter attacker, Fighter victim, float dmg)
         {
@@ -212,6 +245,8 @@ namespace Oyun
                 teamB[i].ResetForRound(ArenaBuilder.SpawnPoint(1, i, teamB.Count), (centerA - centerB).normalized);
             SetCanAct(false);
             PowerUp.ClearAll();
+            StopWorldEffects();
+            if (mapEvents == null) mapEvents = MapEvents.Create();
             powerTimer = 12f;
             timeLeft = RoundTime;
             tpCamera.SnapBehind(player.transform);
@@ -228,6 +263,7 @@ namespace Oyun
             Sfx.Play2D("go", 0.7f);
             SetCanAct(true);
             roundActive = true;
+            mapEvents.Begin();
         }
 
         void SetCanAct(bool on)
@@ -346,6 +382,7 @@ namespace Oyun
         {
             roundActive = false;
             SetCanAct(false);
+            if (mapEvents != null) mapEvents.StopEvents();
             if (playerWon) playerWins++; else enemyWins++;
             StartCoroutine(AfterRound(playerWon));
         }
@@ -361,7 +398,10 @@ namespace Oyun
             if (playerWins >= WinsNeeded || enemyWins >= WinsNeeded)
             {
                 Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
-                hud.ShowResult(playerWins > enemyWins, teamA, teamB);
+                bool won = playerWins > enemyWins;
+                StopWorldEffects();
+                hud.ShowResult(won, teamA, teamB);
+                ShowcasePlayer(won);
                 Sfx.Play2D(playerWins > enemyWins ? "win" : "lose", 0.7f);
             }
             else
@@ -384,8 +424,28 @@ namespace Oyun
             hud.Flash(kind == PowerUpKind.Heal ? "ŞİFA KÜRESİ ÇIKTI" : kind == PowerUpKind.Power ? "GÜÇ KÜRESİ ÇIKTI" : "HIZ KÜRESİ ÇIKTI", 1.2f);
         }
 
+        /// <summary>Sonuç ekranında kamera karakterine önden bakar; karakter zafer/yenilgi animasyonu yapar.</summary>
+        void ShowcasePlayer(bool won)
+        {
+            if (player == null) return;
+            // Oyuncu öldüyse yaşayan bir takım arkadaşını göster
+            Fighter hero = player;
+            if (hero.IsDead) foreach (var f in teamA) if (!f.IsDead) { hero = f; break; }
+            PlayerController.InputEnabled = false;
+            tpCamera.Target = hero.transform;
+            Vector3 fwd = hero.Facing; fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            tpCamera.Yaw = Quaternion.LookRotation(-fwd).eulerAngles.y + 25f; // önden, hafif yandan
+            tpCamera.Pitch = 6f;
+            if (hero.Visual != null) hero.Visual.PlayEndPose(won && !hero.IsDead);
+            // takım arkadaşları da sevinsin / üzülsün
+            foreach (var f in won ? teamA : teamB) if (f != hero && f.Visual != null) f.Visual.PlayEndPose(true);
+        }
+
         void Cleanup()
         {
+            StopWorldEffects();
+            PlayerController.InputEnabled = true;
             PowerUp.ClearAll();
             StopAllCoroutines();
             Time.timeScale = 1f;

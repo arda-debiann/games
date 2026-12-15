@@ -31,6 +31,7 @@ namespace Oyun
                 if (f == Fighter || f.Team == Fighter.Team || f.IsDead) continue;
                 float d = Vector3.Distance(f.transform.position, transform.position);
                 float hp = f.Health / Mathf.Max(1f, f.MaxHealth);
+                if (f.InFog && d > 5f) d += 25f; // sisteki rakibi uzaktan göremez
                 // Mesafe + can: canı az olan rakip daha cazip. Oyuncuya biraz öncelik.
                 float score = d + hp * 14f * Difficulty - (f.IsLocal ? 2f : 0f);
                 if (f == target) score -= 4f; // hedef değiştirmeyi zorlaştır
@@ -177,6 +178,14 @@ namespace Oyun
                 Vector3 away = transform.position - pool.Center; away.y = 0f;
                 float m = away.magnitude;
                 if (m < pool.Radius + 2.5f) wish += (m > 0.01f ? away / m : Vector3.right) * (pool.Radius + 2.5f - m) * 1.2f;
+            }
+            // Harita olayı uyarısı veya zararlı kombo alanındaysa dışarı kaç
+            if (MapEvents.IsDangerous(transform.position, out var dc, out var dr) || ComboZone.Harmful(transform.position, Fighter.Team, out dc, out dr))
+            {
+                Vector3 away = transform.position - dc; away.y = 0f;
+                float m = away.magnitude;
+                float react = Mathf.Lerp(0.5f, 1f, Difficulty);
+                wish += (m > 0.01f ? away / m : side) * (dr + 1.5f - m) * 1.5f * react;
             }
             moveDir = Vector3.Lerp(moveDir, wish.sqrMagnitude > 0.001f ? wish.normalized : Vector3.zero, Time.deltaTime * 5f);
             Fighter.SetMoveInput(moveDir);

@@ -12,6 +12,7 @@ namespace Oyun
         public static void FireZone(Fighter caster, Vector3 pos, float radius, float duration, float damagePerTick)
         {
             pos.y = SkillExecutor.GroundHeight(pos);
+            ElementCombos.Register(caster, Element.Fire, pos, radius, Mathf.Min(duration, 4f));
             VfxFactory.GroundFlames(pos, radius, duration);
             var go = new GameObject("FireZone");
             go.transform.position = pos;

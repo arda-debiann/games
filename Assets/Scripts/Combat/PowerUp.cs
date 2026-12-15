@@ -102,7 +102,7 @@ namespace Oyun
             switch (Kind)
             {
                 case PowerUpKind.Heal:
-                    f.Heal(f.MaxHealth * 0.35f);
+                    f.Heal(f.MaxHealth * 0.35f, f);
                     break;
                 case PowerUpKind.Power:
                     f.PowerTimer = BuffTime;

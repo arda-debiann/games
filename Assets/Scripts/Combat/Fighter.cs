@@ -33,6 +33,29 @@ namespace Oyun
         public int Kills { get; set; }
         public int Deaths { get; set; }
         public float DamageDealt { get; set; }
+        public float HealingDone { get; set; }
+        public int SkillsUsed { get; set; }
+        public int CombosTriggered { get; set; }
+        /// <summary>Maç puanı: eleme +10, her 20 hasar +1, her 20 iyileştirme +1, kombinasyon +5.</summary>
+        public float Score { get; set; }
+        /// <summary>Ulti dolumu (0-100). Rakibe hasar verdikçe ve eleme yaptıkça dolar; ulti ancak 100'de kullanılır.</summary>
+        public float UltCharge { get; private set; }
+        public const float UltMax = 100f;
+        public bool UltReady => UltCharge >= UltMax;
+        /// <summary>Öldürme serisi: 5 saniye içinde yapılan art arda elemeler.</summary>
+        public int Streak { get; private set; }
+        float lastKillTime = -99f;
+        /// <summary>Sis içinde: botlar uzaktan göremez, isim/can barı gizlenir.</summary>
+        public float FogTimer { get; set; }
+        public bool InFog => FogTimer > 0f;
+        /// <summary>Herhangi bir eleme: (öldüren, ölen, öldürenin serisi).</summary>
+        public static event Action<Fighter, Fighter, int> AnyKill;
+
+        public void AddUlt(float amount)
+        {
+            if (IsDead && amount > 0f) return;
+            UltCharge = Mathf.Clamp(UltCharge + amount, 0f, UltMax);
+        }
         /// <summary>Güç küresi: verilen hasar +%35. Hız küresi: hareket +%35.</summary>
         public float PowerTimer { get; set; }
         public float HasteTimer { get; set; }
@@ -66,6 +89,7 @@ namespace Oyun
         public bool IsHovering => hoverTimer > 0f;
         Vector3 moveInput;
         CharacterVisual visual;
+        public CharacterVisual Visual => visual;
 
         public void Init(Element element, int team)
         {
@@ -101,6 +125,8 @@ namespace Oyun
             AimPoint = position + facing * 10f + Vector3.up;
             slowTimer = stunTimer = burnTimer = shieldTimer = dashTimer = hoverTimer = 0f;
             PowerTimer = HasteTimer = 0f;
+            FogTimer = 0f;
+            Streak = 0; lastKillTime = -99f;
             visual.SetShield(false);
             visual.SetDead(false);
         }
@@ -109,8 +135,12 @@ namespace Oyun
         public void SetMoveInput(Vector3 dir) => moveInput = Vector3.ClampMagnitude(new Vector3(dir.x, 0, dir.z), 1f);
 
         public float CooldownRemaining(int i) => cooldowns[i];
-        public float CooldownFraction(int i) => Skills[i].Cooldown <= 0 ? 0 : Mathf.Clamp01(cooldowns[i] / Skills[i].Cooldown);
-        public bool IsReady(int i) => cooldowns[i] <= 0f;
+        public float CooldownFraction(int i)
+        {
+            float cd = Skills[i].Cooldown <= 0 ? 0 : Mathf.Clamp01(cooldowns[i] / Skills[i].Cooldown);
+            return Skills[i].IsUltimate ? Mathf.Max(cd, 1f - UltCharge / UltMax) : cd;
+        }
+        public bool IsReady(int i) => cooldowns[i] <= 0f && (!Skills[i].IsUltimate || UltReady);
 
         /// <summary>Botun seçtiği hedef (yoksa en yakın rakip kullanılır).</summary>
         public Fighter PreferredTarget { get; set; }
@@ -132,6 +162,9 @@ namespace Oyun
         {
             if (IsDead || !CanAct || IsStunned || index < 0 || index >= Skills.Length) return false;
             if (cooldowns[index] > 0f) return false;
+            if (Skills[index].IsUltimate && !UltReady) return false;
+            if (Skills[index].IsUltimate) UltCharge = 0f;
+            SkillsUsed++;
 
             Vector3 to = AimPoint - transform.position;
             to.y = 0;
@@ -205,6 +238,8 @@ namespace Oyun
                 if (shieldTimer <= 0f) { shieldFactor = 1f; visual.SetShield(false); }
             }
             if (PowerTimer > 0f) PowerTimer -= dt;
+            if (FogTimer > 0f) FogTimer -= dt;
+            if (Streak > 0 && Time.time - lastKillTime > 5f) Streak = 0; // 5 sn eleme yoksa seri biter
             if (HasteTimer > 0f) HasteTimer -= dt;
             if (burnTimer > 0f && !IsDead)
             {
@@ -231,6 +266,8 @@ namespace Oyun
             {
                 LastAttacker = attacker;
                 attacker.DamageDealt += dmg;
+                attacker.Score += dmg / 20f;
+                attacker.AddUlt(dmg * 0.11f); // ~900 hasarda ulti dolar
                 AnyHit?.Invoke(attacker, this, dmg);
             }
             if (showPopup)
@@ -244,11 +281,21 @@ namespace Oyun
         void Die()
         {
             Deaths++;
-            if (LastAttacker != null && LastAttacker != this) LastAttacker.Kills++;
+            Streak = 0;
+            var killer = LastAttacker != null && LastAttacker != this && LastAttacker.Team != Team ? LastAttacker : null;
+            if (killer != null)
+            {
+                killer.Kills++;
+                killer.Score += 10f;
+                killer.AddUlt(25f);
+                killer.Streak = Time.time - killer.lastKillTime <= 5f ? killer.Streak + 1 : 1;
+                killer.lastKillTime = Time.time;
+            }
             externalVelocity = Vector3.zero;
             burnTimer = 0f;
             visual.SetDead(true);
             Died?.Invoke(this);
+            if (killer != null) AnyKill?.Invoke(killer, this, killer.Streak);
         }
 
         public bool IsGrounded => controller != null && controller.isGrounded;
@@ -260,10 +307,18 @@ namespace Oyun
             Sfx.Play("jump", transform.position, IsLocal ? 0.5f : 0.25f);
         }
 
-        public void Heal(float amount)
+        public void Heal(float amount, Fighter source = null)
         {
             if (IsDead) return;
+            float before = Health;
             Health = Mathf.Min(MaxHealth, Health + amount);
+            float healed = Health - before;
+            if (source != null && healed > 0f)
+            {
+                source.HealingDone += healed;
+                source.Score += healed / 20f;
+                source.AddUlt(healed * 0.05f);
+            }
         }
 
         public void ApplyStatus(StatusKind status, float duration, float power, Vector3 from, Fighter source)

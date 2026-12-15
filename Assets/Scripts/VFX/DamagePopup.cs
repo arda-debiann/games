@@ -10,6 +10,7 @@ namespace Oyun
         Color color;
         bool strong;
         static readonly System.Collections.Generic.List<DamagePopup> active = new System.Collections.Generic.List<DamagePopup>();
+        static readonly System.Collections.Generic.Stack<DamagePopup> free = new System.Collections.Generic.Stack<DamagePopup>();
         void OnEnable() => active.Add(this);
         void OnDisable() => active.Remove(this);
 
@@ -29,19 +30,30 @@ namespace Oyun
                 o.transform.localScale = Vector3.one * 1.35f;
                 return;
             }
-            var go = new GameObject("DamagePopup");
-            go.transform.position = pos + new Vector3(Random.Range(-0.4f, 0.4f), 0, 0);
-            var tm = go.AddComponent<TextMesh>();
+            // Havuzdan al (her vuruşta yeni obje yaratıp silmek yerine)
+            DamagePopup p = null;
+            while (free.Count > 0 && p == null) p = free.Pop();
+            TextMesh tm;
+            if (p == null)
+            {
+                var go = new GameObject("DamagePopup");
+                tm = go.AddComponent<TextMesh>();
+                tm.fontSize = 64;
+                tm.anchor = TextAnchor.MiddleCenter;
+                tm.alignment = TextAlignment.Center;
+                tm.fontStyle = FontStyle.Bold;
+                tm.font = Ui.DefaultFont;
+                go.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
+                p = go.AddComponent<DamagePopup>();
+                p.text = tm;
+            }
+            tm = p.text;
+            p.t = 0f;
+            p.transform.position = pos + new Vector3(Random.Range(-0.4f, 0.4f), 0, 0);
+            p.transform.localScale = Vector3.one;
+            p.gameObject.SetActive(true);
             tm.text = Mathf.RoundToInt(amount).ToString() + (strong ? "!" : "");
             tm.characterSize = strong ? 0.13f : 0.1f;
-            tm.fontSize = 64;
-            tm.anchor = TextAnchor.MiddleCenter;
-            tm.alignment = TextAlignment.Center;
-            tm.fontStyle = FontStyle.Bold;
-            tm.font = Ui.DefaultFont;
-            go.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
-            var p = go.AddComponent<DamagePopup>();
-            p.text = tm;
             p.amount = amount;
             p.strong = strong;
             p.color = strong ? new Color(1f, 0.85f, 0.2f) : Color.white;
@@ -63,7 +75,7 @@ namespace Oyun
             }
             var c = color; c.a = 1f - Mathf.Clamp01((t - 0.4f) / 0.4f);
             text.color = c;
-            if (t > 0.8f) Destroy(gameObject);
+            if (t > 0.8f) { gameObject.SetActive(false); free.Push(this); }
         }
     }
 }

@@ -9,6 +9,8 @@ namespace Oyun
         {
             Vector3 origin = caster.transform.position;
             Element el = caster.Element;
+            // Ultiler kendi dosyasında (Ultimates.cs): her elementin özel ultisi
+            if (s.IsUltimate) { Ultimates.Execute(caster, s); return; }
 
             switch (s.Kind)
             {
@@ -49,6 +51,7 @@ namespace Oyun
                     pos = origin + dirW * dist;
                     pos.y = GroundHeight(pos);
                     GroundHazards.RockWall(pos, dirW, s.Radius, 2.8f, s.Duration);
+                    ElementCombos.Register(caster, el, pos, 2.5f, 4f);
                     break;
                 }
 
@@ -93,6 +96,7 @@ namespace Oyun
                 case SkillKind.Cone:
                 {
                     VfxFactory.Wave(el, origin + Vector3.up * 0.5f, caster.Facing, s.Radius);
+                    ElementCombos.Register(caster, el, origin + caster.Facing * s.Radius * 0.5f, s.Radius * 0.6f);
                     foreach (var f in Fighter.All)
                     {
                         if (f.Team == caster.Team || f.IsDead) continue;
@@ -111,7 +115,7 @@ namespace Oyun
                     {
                         if (f.Team != caster.Team || f.IsDead) continue;
                         if (f != caster && (f.transform.position - origin).magnitude > Mathf.Max(1f, s.Radius)) continue;
-                        f.Heal(s.Power);
+                        f.Heal(s.Power, caster);
                         VfxFactory.Aura(el, f.transform, 1.5f, 1.4f);
                         var heal = VfxFactory.SpawnPrefab("Heal", f.transform.position, Quaternion.identity, f.transform, 3f);
                         if (heal == null) VfxFactory.Burst(el, f.transform.position + Vector3.up * 0.1f, 2f, big: false);
@@ -191,6 +195,7 @@ namespace Oyun
         /// <summary>Bir alandaki tüm rakiplere hasar ve durum etkisi uygular.</summary>
         public static void HitArea(Fighter caster, SkillDef s, Vector3 center, float radius, Vector3 effectOrigin)
         {
+            ElementCombos.Register(caster, caster.Element, center, radius);
             foreach (var f in Fighter.All)
             {
                 if (f.Team == caster.Team || f.IsDead) continue;

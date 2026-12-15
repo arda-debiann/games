@@ -98,6 +98,8 @@ namespace Oyun
         {
             Sfx.Play(owner.Element == Element.Water ? "splash" : owner.Element == Element.Earth ? "rock_hit" : owner.Element == Element.Air ? "wind_hit" : "explosion", at, 0.25f, 0.15f);
             VfxFactory.Burst(owner.Element, at, skill.Radius * 2f, big: false);
+            // Yere yakın patlayan mermi de element izi bırakır (kombinasyon için)
+            if (at.y - SkillExecutor.GroundHeight(at) < 2f) ElementCombos.Register(owner, owner.Element, at, Mathf.Max(1.3f, skill.Radius * 2.5f), 1.5f);
             // Ateş topu yere yakın patlarsa yerde kısa süre yanan iz bırakır
             if (owner.Element == Element.Fire && skill.Kind == SkillKind.Projectile && at.y - SkillExecutor.GroundHeight(at) < 1.2f)
                 GroundHazards.FireZone(owner, at, 0.9f, 1.6f, 4f);
