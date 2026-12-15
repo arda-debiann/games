@@ -104,8 +104,9 @@ namespace Oyun
         /// </summary>
         bool TryLoadRealModel(Fighter f)
         {
-            var prefab = Resources.Load<GameObject>("Oyun/Characters/" + f.Element)
-                      ?? Resources.Load<GameObject>("Oyun/Characters/Hero");
+            var prefab = Resources.Load<GameObject>("Oyun/Characters/" + f.Element);
+            bool uniqueModel = prefab != null; // elemente özel model (Tripo kahramanı): kendi renkleri korunur
+            if (prefab == null) prefab = Resources.Load<GameObject>("Oyun/Characters/Hero");
             if (prefab == null) return false;
 
             var inst = Instantiate(prefab, model);
@@ -148,8 +149,10 @@ namespace Oyun
                 foreach (var m in r.materials) // kopya malzeme (diğer karakterler etkilenmesin)
                 {
                     // Her element kendi renginde görünsün (aynı model olsa da uzaktan ayırt edilsin)
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.Lerp(m.GetColor("_BaseColor"), main, 0.5f));
-                    if (m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", ElementInfo.GlowColor(f.Element) * 0.12f); }
+                    if (!uniqueModel && m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.Lerp(m.GetColor("_BaseColor"), main, 0.5f));
+                    // Özel modelin kendi ışıyan dokusu varsa bozma; yoksa çok hafif element parıltısı
+                    if (m.HasProperty("_EmissionColor") && !(uniqueModel && m.IsKeywordEnabled("_EMISSION")))
+                    { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", ElementInfo.GlowColor(f.Element) * (uniqueModel ? 0.05f : 0.12f)); }
                 }
             }
             Transform handL = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;

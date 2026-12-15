@@ -45,7 +45,8 @@ namespace Oyun.EditorTools
                 return;
             }
 
-            // 1) Hepsini Humanoid yap
+            // 1) Hepsini Humanoid yap; karakter modellerinin gömülü dokularını/malzemelerini dışarı çıkar (URP Lit olur)
+            foreach (var p in models) PrepareCharacterModel(p);
             foreach (var p in models.Concat(FindFbx(AnimDir))) MakeHumanoid(p);
 
             // 2) Animasyon kliplerini topla
@@ -60,7 +61,10 @@ namespace Oyun.EditorTools
             string common = null;
             foreach (var p in models)
             {
-                string lower = Path.GetFileNameWithoutExtension(p).ToLowerInvariant();
+                // Element: dosya adından VEYA alt klasörden (Characters/Fire/Kor.fbx gibi)
+                string rel = p.Replace('\\', '/');
+                rel = rel.StartsWith(ModelDir + "/") ? rel.Substring(ModelDir.Length + 1) : Path.GetFileName(rel);
+                string lower = Path.ChangeExtension(rel, null).ToLowerInvariant();
                 string element = ElementKeys.FirstOrDefault(kv => kv.Value.Any(k => lower.Contains(k))).Key;
                 string outName = element ?? "Hero";
                 if (element == null && common != null) continue; // ortak model bir tane yeter
@@ -103,6 +107,37 @@ namespace Oyun.EditorTools
             }
             mi.clipAnimations = clips;
             mi.SaveAndReimport(); // klip ayarları her seferinde uygulansın
+        }
+
+        /// <summary>
+        /// Tripo / Mixamo karakter modeli: gömülü dokuları klasöre çıkarır (URP malzemesi doğru kurulsun),
+        /// mesh'i sıkıştırır, okunabilirliği kapatır (bellek). Her model bir kez yapılır.
+        /// </summary>
+        static void PrepareCharacterModel(string path)
+        {
+            if (!(AssetImporter.GetAtPath(path) is ModelImporter mi)) return;
+            string texDir = Path.GetDirectoryName(path).Replace('\\', '/') + "/" + Path.GetFileNameWithoutExtension(path) + "_Textures";
+            bool changed = false;
+            if (!AssetDatabase.IsValidFolder(texDir))
+            {
+                Directory.CreateDirectory(texDir);
+                AssetDatabase.Refresh();
+                if (mi.ExtractTextures(texDir)) changed = true;
+            }
+            if (mi.materialImportMode != ModelImporterMaterialImportMode.ImportViaMaterialDescription)
+            { mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription; changed = true; }
+            if (mi.meshCompression != ModelImporterMeshCompression.Medium) { mi.meshCompression = ModelImporterMeshCompression.Medium; changed = true; }
+            if (mi.isReadable) { mi.isReadable = false; changed = true; }
+            if (changed) mi.SaveAndReimport();
+            // Üçgen sayısı uyarısı (telefon için kahraman başına ~20 bin üçgen yeter)
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (go != null)
+            {
+                int tris = 0;
+                foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>()) if (smr.sharedMesh != null) tris += smr.sharedMesh.triangles.Length / 3;
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) if (mf.sharedMesh != null) tris += mf.sharedMesh.triangles.Length / 3;
+                Debug.Log($"[OYUN] Model {Path.GetFileName(path)}: {tris} üçgen" + (tris > 30000 ? "  (FAZLA: Tripo'da düşük poligon / retopo ile ~20k yap)" : ""));
+            }
         }
 
         static bool Is(string n, params string[] keys) => keys.Any(k => n.Contains(k));
