@@ -317,8 +317,7 @@ namespace Oyun
         {
             if (!roundActive) return;
             Sfx.Play("death", f.transform.position, 0.7f);
-            if (f.Team == 1 && f != null) hud.ShowKill(f.DisplayName, true);
-            else if (f.Team == 0) hud.ShowKill(f.DisplayName, false);
+            hud.ShowKill(f.LastAttacker, f, f.Team != player.Team);
             if (Alive(teamB) == 0) EndRound(true);
             else if (Alive(teamA) == 0) EndRound(false);
         }
@@ -342,7 +341,7 @@ namespace Oyun
             if (playerWins >= WinsNeeded || enemyWins >= WinsNeeded)
             {
                 Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
-                hud.ShowResult(playerWins > enemyWins);
+                hud.ShowResult(playerWins > enemyWins, teamA, teamB);
                 Sfx.Play2D(playerWins > enemyWins ? "win" : "lose", 0.7f);
             }
             else

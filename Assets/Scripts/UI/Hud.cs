@@ -24,6 +24,8 @@ namespace Oyun
         Text playerName, enemyName, timerText, scoreText, bigText, resultText, qualityLabel, comboText, killText;
         float bigTextTimer, comboTimer, killTimer;
         int combo;
+        Text feedText, statsText;
+        readonly System.Collections.Generic.List<(string text, float time)> killFeed = new System.Collections.Generic.List<(string, float)>();
         Image damageEdge;
         float damageFlash;
         readonly System.Collections.Generic.List<Image> allyDots = new System.Collections.Generic.List<Image>();
@@ -71,6 +73,8 @@ namespace Oyun
             comboText.color = new Color(1f, 0.85f, 0.25f);
             // Kim elendi yazısı
             killText = Ui.Text("Kill", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -215), new Vector2(900, 50), "", 34);
+            feedText = Ui.Text("Feed", battleRoot, new Vector2(1, 1), new Vector2(-260, -260), new Vector2(460, 200), "", 28, TextAnchor.UpperRight);
+            feedText.supportRichText = true;
 
             var q = Ui.Button("Quality", root, new Vector2(1, 1), new Vector2(-120, -150), new Vector2(200, 70), "", new Color(0, 0, 0, 0.45f), () => ToggleQuality?.Invoke(), 28);
             qualityLabel = q.GetComponentInChildren<Text>();
@@ -191,12 +195,40 @@ namespace Oyun
             }
         }
 
-        /// <summary>Biri elenince üstte kısa yazı: rakip elendiyse sarı, takımından biri elendiyse kırmızı.</summary>
-        public void ShowKill(string name, bool enemyDied)
+        /// <summary>Öldürme listesi (sağ üstte): "Kor » Kaya". Rakip elendiyse sarı, takımından biri elendiyse kırmızı.</summary>
+        public void ShowKill(Fighter killer, Fighter victim, bool enemyDied)
         {
-            killText.text = enemyDied ? $"{name} ELENDİ" : $"Takımından {name} elendi";
-            killText.color = enemyDied ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.35f);
-            killTimer = 2.5f;
+            string k = killer != null ? Colored(killer) : "?";
+            string line = $"{k}  <color=#ffffffaa>»</color>  {Colored(victim)}";
+            killFeed.Insert(0, (line, 5f));
+            if (killFeed.Count > 4) killFeed.RemoveAt(killFeed.Count - 1);
+            RefreshFeed();
+            if (killer == trackedPlayer)
+            {
+                killText.text = "RAKİBİ ELEDİN!";
+                killText.color = new Color(1f, 0.85f, 0.3f);
+                killTimer = 2f;
+            }
+            else if (victim == trackedPlayer)
+            {
+                killText.text = "ELENDİN";
+                killText.color = new Color(1f, 0.4f, 0.35f);
+                killTimer = 2f;
+            }
+        }
+
+        static string Colored(Fighter f)
+        {
+            var c = ElementInfo.MainColor(f.Element);
+            c = Color.Lerp(c, Color.white, 0.3f);
+            return $"<color=#{ColorUtility.ToHtmlStringRGB(c)}>{f.DisplayName}</color>";
+        }
+
+        void RefreshFeed()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var e in killFeed) sb.AppendLine(e.text);
+            feedText.text = sb.ToString();
         }
 
         /// <summary>Atış yapınca nişangâh açılır.</summary>
@@ -306,11 +338,13 @@ namespace Oyun
             var bg = Ui.Image("Result", canvas.transform, Vector2.zero, Vector2.zero, Vector2.zero, new Color(0, 0, 0, 0.75f));
             resultRoot = bg.rectTransform;
             resultRoot.anchorMin = Vector2.zero; resultRoot.anchorMax = Vector2.one; resultRoot.offsetMin = resultRoot.offsetMax = Vector2.zero;
-            resultText = Ui.Text("Text", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 180), new Vector2(1600, 200), "", 120);
+            resultText = Ui.Text("Text", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 420), new Vector2(1600, 160), "", 100);
             resultText.fontStyle = FontStyle.Bold;
-            Ui.Button("Again", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(-260, -80), new Vector2(460, 130), "Tekrar Oyna", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 46);
-            Ui.Button("Change", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(260, -80), new Vector2(460, 130), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 46);
-            Ui.Button("Menu", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(460, 110), "Ana Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 42);
+            statsText = Ui.Text("Stats", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 130), new Vector2(1500, 400), "", 26, TextAnchor.UpperCenter);
+            statsText.supportRichText = true;
+            Ui.Button("Again", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(-260, -170), new Vector2(460, 120), "Tekrar Oyna", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 46);
+            Ui.Button("Change", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(260, -170), new Vector2(460, 120), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 46);
+            Ui.Button("Menu", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, -320), new Vector2(460, 100), "Ana Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 42);
             resultRoot.gameObject.SetActive(false);
         }
 
@@ -343,6 +377,7 @@ namespace Oyun
                 : $"RAKİP TAKIM ({enemies.Count} kişi)";
             BuildTeamDots(allies.Count, enemies.Count);
             combo = 0; comboTimer = 0f; comboText.text = ""; killText.text = "";
+            killFeed.Clear(); feedText.text = "";
             for (int i = 0; i < SkillButtons.Length; i++)
             {
                 SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, player.Skills[i].IsUltimate ? 0.0f : i == 3 ? 0.55f : 0.25f);
@@ -351,9 +386,22 @@ namespace Oyun
             }
         }
 
-        public void ShowResult(bool playerWon)
+        public void ShowResult(bool playerWon, System.Collections.Generic.List<Fighter> allies, System.Collections.Generic.List<Fighter> enemies)
         {
             resultRoot.gameObject.SetActive(true);
+            // Maç istatistikleri ve en iyi oyuncu (MVP)
+            Fighter mvp = null; float best = -1f;
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("<b>OYUNCU            ELEME   ÖLÜM   HASAR</b>");
+            foreach (var list in new[] { allies, enemies })
+                foreach (var f in list)
+                {
+                    float score = f.DamageDealt + f.Kills * 300f;
+                    if (score > best) { best = score; mvp = f; }
+                    sb.AppendLine($"{Colored(f)}{(f.Team == 0 ? "" : "  (rakip)")}     {f.Kills}     {f.Deaths}     {Mathf.RoundToInt(f.DamageDealt)}");
+                }
+            if (mvp != null) sb.AppendLine($"\n<color=#ffd24d>MVP: {mvp.DisplayName}</color>");
+            statsText.text = sb.ToString();
             resultText.text = playerWon ? "ZAFER!" : "YENİLDİN";
             resultText.color = playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.35f);
         }
@@ -418,6 +466,16 @@ namespace Oyun
                 comboTimer -= Time.deltaTime;
                 comboText.transform.localScale = Vector3.Lerp(comboText.transform.localScale, Vector3.one, Time.deltaTime * 12f);
                 if (comboTimer <= 0f) { comboText.text = ""; combo = 0; }
+            }
+            if (killFeed.Count > 0)
+            {
+                bool changed = false;
+                for (int i = killFeed.Count - 1; i >= 0; i--)
+                {
+                    var e = killFeed[i]; e.time -= Time.deltaTime; killFeed[i] = e;
+                    if (e.time <= 0f) { killFeed.RemoveAt(i); changed = true; }
+                }
+                if (changed) RefreshFeed();
             }
             if (killTimer > 0f)
             {

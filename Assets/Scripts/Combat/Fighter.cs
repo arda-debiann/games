@@ -27,6 +27,12 @@ namespace Oyun
         public string DisplayName { get; set; } = "";
         /// <summary>Bu cihazda oynayan oyuncu mu? (Onun kafasında bar gösterilmez.)</summary>
         public bool IsLocal { get; set; }
+        /// <summary>Son hasarı veren (öldüreni bulmak için).</summary>
+        public Fighter LastAttacker { get; private set; }
+        // Maç istatistikleri
+        public int Kills { get; set; }
+        public int Deaths { get; set; }
+        public float DamageDealt { get; set; }
 
         /// <summary>Nişan alınan dünya noktası. Oyuncuda nişangâhın gösterdiği yer, botta rakibin gövdesi.</summary>
         public Vector3 AimPoint { get; set; }
@@ -85,6 +91,7 @@ namespace Oyun
             Facing = facing;
             transform.rotation = Quaternion.LookRotation(facing);
             Health = MaxHealth;
+            LastAttacker = null;
             for (int i = 0; i < cooldowns.Length; i++) cooldowns[i] = 0f;
             externalVelocity = Vector3.zero;
             verticalVelocity = 0f;
@@ -210,7 +217,12 @@ namespace Oyun
             float dmg = baseDamage * ElementInfo.DamageMultiplier(sourceElement, Element) * CharacterRoster.Armor(Element) * shieldFactor;
             Health = Mathf.Max(0f, Health - dmg);
             Damaged?.Invoke(this, dmg);
-            if (attacker != null) AnyHit?.Invoke(attacker, this, dmg);
+            if (attacker != null)
+            {
+                LastAttacker = attacker;
+                attacker.DamageDealt += dmg;
+                AnyHit?.Invoke(attacker, this, dmg);
+            }
             if (showPopup)
             {
                 visual.FlashHit();
@@ -221,6 +233,8 @@ namespace Oyun
 
         void Die()
         {
+            Deaths++;
+            if (LastAttacker != null && LastAttacker != this) LastAttacker.Kills++;
             externalVelocity = Vector3.zero;
             burnTimer = 0f;
             visual.SetDead(true);
