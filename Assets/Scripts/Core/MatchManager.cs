@@ -30,6 +30,7 @@ namespace Oyun
         MenuUi menu;
         float orbitAngle;
         bool paused;
+        bool autoTest;
 
         void Start()
         {
@@ -55,6 +56,15 @@ namespace Oyun
             hud.ToggleQuality = () => { quality.Toggle(); hud.SetQualityLabel(quality.High); };
             hud.SetQualityLabel(quality.High);
             GoToMainMenu();
+
+            // Otomatik test: Unity "-oyunAutoTest" ile açılırsa menüyü atla, 4v4 maçı başlat, oyuncuyu da bot oynasın
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oyunAutoTest") >= 0)
+            {
+                autoTest = true;
+                teamSize = 4;
+                menu.Hide();
+                StartMatch(Element.Fire);
+            }
             Fighter.AnySkillUsed += OnAnySkillUsed;
             Fighter.AnyHit += OnAnyHit;
         }
@@ -111,11 +121,14 @@ namespace Oyun
                 teamB.Add(SpawnFighter(e, 1, ElementInfo.HeroName(e), false));
             }
 
-            playerController = player.gameObject.AddComponent<PlayerController>();
-            playerController.Fighter = player;
-            playerController.Joystick = hud.Joystick;
-            playerController.Look = hud.Look;
-            playerController.Camera = tpCamera;
+            if (!autoTest)
+            {
+                playerController = player.gameObject.AddComponent<PlayerController>();
+                playerController.Fighter = player;
+                playerController.Joystick = hud.Joystick;
+                playerController.Look = hud.Look;
+                playerController.Camera = tpCamera;
+            }
             player.SkillUsed += (f, i) => hud.KickCrosshair(i == 0 ? 10f : 22f);
             for (int i = 0; i < hud.SkillButtons.Length; i++)
             {
@@ -125,7 +138,7 @@ namespace Oyun
 
             foreach (var f in AllFighters())
             {
-                if (f != player)
+                if (f != player || autoTest)
                 {
                     var bot = f.gameObject.AddComponent<BotBrain>();
                     bot.Fighter = f;
