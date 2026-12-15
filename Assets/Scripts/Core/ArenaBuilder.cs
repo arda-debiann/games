@@ -200,6 +200,7 @@ namespace Oyun
             var path = Layer(p, new Color(0.45f, 0.4f, 0.3f), new Color(0.36f, 0.31f, 0.23f), 6f);
             var cliff = Layer(c, new Color(0.45f, 0.43f, 0.4f), new Color(0.33f, 0.32f, 0.3f), 14f);
             data.terrainLayers = new[] { grass, path, cliff };
+            Debug.Log($"[OYUN] Zemin dokuları: {grass.diffuseTexture.name}, {path.diffuseTexture.name}, {cliff.diffuseTexture.name}; normal: {(grass.normalMapTexture != null)}; shader: {(Shader.Find("Universal Render Pipeline/Terrain/Lit") != null)}");
 
             int ares = 256;
             data.alphamapResolution = ares;

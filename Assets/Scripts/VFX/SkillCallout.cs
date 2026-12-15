@@ -70,7 +70,7 @@ namespace Oyun
                 if (vp.z > 0f)
                 {
                     float w = Mathf.Clamp(text.text.Length * 0.018f, 0.08f, 0.3f);
-                    float cx = Mathf.Clamp(vp.x, w, 1f - w), cy = Mathf.Clamp(vp.y, 0.08f, 0.9f);
+                    float cx = Mathf.Clamp(vp.x, w, 1f - w), cy = Mathf.Clamp(vp.y, 0.08f, 0.76f); // üstteki can barlarının altında kalsın
                     if (!Mathf.Approximately(cx, vp.x) || !Mathf.Approximately(cy, vp.y))
                         transform.position = cam.ViewportToWorldPoint(new Vector3(cx, cy, vp.z));
                 }

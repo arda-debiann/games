@@ -136,6 +136,10 @@ namespace Oyun.EditorTools
                 "Universal Render Pipeline/Terrain/Lit",
                 "Skybox/Panoramic",
                 "Skybox/Cubemap",
+                // Arazinin uzak kısmı ve doku birleştirme için gizli shader'lar (derlemede atılırsa zemin koyu/düz görünür)
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)",
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)",
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Rendering)",
             };
             var gs = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
             if (gs == null) return;
