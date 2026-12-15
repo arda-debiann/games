@@ -46,6 +46,7 @@ namespace Oyun
                 VfxFactory.Burst(caster.Element, pos + Vector3.up * 0.2f, s.Radius, big: true);
                 CameraShake.Shake(0.45f, 0.4f);
                 SkillExecutor.HitArea(caster, s, pos, s.Radius, pos);
+                if (caster.Element == Element.Fire) GroundHazards.FireZone(caster, pos, s.Radius * 0.85f, 4f, 15f); // meteorun düştüğü yer yanar
             }
             Destroy(go);
         }

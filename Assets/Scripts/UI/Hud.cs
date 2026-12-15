@@ -21,10 +21,16 @@ namespace Oyun
         Canvas canvas;
         RectTransform battleRoot, selectRoot, resultRoot;
         Image playerHp, enemyHp, playerHpLag, enemyHpLag;
-        Text playerName, enemyName, timerText, scoreText, bigText, resultText, qualityLabel;
-        float bigTextTimer;
+        Text playerName, enemyName, timerText, scoreText, bigText, resultText, qualityLabel, comboText, killText;
+        float bigTextTimer, comboTimer, killTimer;
+        int combo;
+        readonly System.Collections.Generic.List<Image> allyDots = new System.Collections.Generic.List<Image>();
+        readonly System.Collections.Generic.List<Image> enemyDots = new System.Collections.Generic.List<Image>();
+        readonly Button[] modeButtons = new Button[3];
+        static readonly int[] ModeSizes = { 1, 2, 4 };
 
         public Action<Element> CharacterChosen;
+        public Action<int> ModeChosen;
         public Action PlayAgain;
         public Action ChangeCharacter;
         public Action ToggleQuality;
@@ -50,6 +56,13 @@ namespace Oyun
             bigText = Ui.Text("BigText", battleRoot, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(1200, 200), "", 130);
             bigText.fontStyle = FontStyle.Bold;
 
+            // Arka arkaya vuruş sayacı (videodaki gibi büyük sayı)
+            comboText = Ui.Text("Combo", battleRoot, new Vector2(0.5f, 0.5f), new Vector2(330, 120), new Vector2(400, 160), "", 96);
+            comboText.fontStyle = FontStyle.BoldAndItalic;
+            comboText.color = new Color(1f, 0.85f, 0.25f);
+            // Kim elendi yazısı
+            killText = Ui.Text("Kill", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -215), new Vector2(900, 50), "", 34);
+
             var q = Ui.Button("Quality", root, new Vector2(1, 1), new Vector2(-120, -150), new Vector2(200, 70), "", new Color(0, 0, 0, 0.45f), () => ToggleQuality?.Invoke(), 28);
             qualityLabel = q.GetComponentInChildren<Text>();
 
@@ -63,6 +76,21 @@ namespace Oyun
             Bar(new Vector2(1, 1), new Vector2(-380, -60), out enemyHp, out enemyHpLag, out enemyName, true);
             timerText = Ui.Text("Timer", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(200, 80), "90", 64);
             scoreText = Ui.Text("Score", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -120), new Vector2(300, 50), "0 - 0", 36);
+        }
+
+        /// <summary>Can barlarının altında takımdaki herkes için bir nokta: dolu = hayatta, sönük = elendi.</summary>
+        void BuildTeamDots(int allies, int enemies)
+        {
+            foreach (var d in allyDots) Destroy(d.gameObject);
+            foreach (var d in enemyDots) Destroy(d.gameObject);
+            allyDots.Clear(); enemyDots.Clear();
+            if (allies <= 1 && enemies <= 1) return;
+            for (int i = 0; i < allies; i++)
+                allyDots.Add(Ui.Image("Ally" + i, battleRoot, new Vector2(0, 1), new Vector2(90 + i * 44, -165), new Vector2(32, 32), new Color(0.3f, 0.7f, 1f), Ui.Circle));
+            for (int i = 0; i < enemies; i++)
+                enemyDots.Add(Ui.Image("Enemy" + i, battleRoot, new Vector2(1, 1), new Vector2(-90 - i * 44, -165), new Vector2(32, 32), new Color(1f, 0.3f, 0.25f), Ui.Circle));
+            foreach (var d in allyDots) d.raycastTarget = false;
+            foreach (var d in enemyDots) d.raycastTarget = false;
         }
 
         void Bar(Vector2 anchor, Vector2 pos, out Image fill, out Image lag, out Text label, bool rightSide)
@@ -140,6 +168,22 @@ namespace Oyun
             if (attacker != trackedPlayer || hitMarker == null) return;
             hitMarkerTimer = 0.18f;
             hitMarker.color = victim.IsDead ? new Color(1f, 0.25f, 0.2f) : Color.white;
+            // 1.5 sn içinde gelen her vuruş sayacı artırır
+            combo = comboTimer > 0f ? combo + 1 : 1;
+            comboTimer = 1.5f;
+            if (combo >= 2)
+            {
+                comboText.text = combo.ToString();
+                comboText.transform.localScale = Vector3.one * 1.5f;
+            }
+        }
+
+        /// <summary>Biri elenince üstte kısa yazı: rakip elendiyse sarı, takımından biri elendiyse kırmızı.</summary>
+        public void ShowKill(string name, bool enemyDied)
+        {
+            killText.text = enemyDied ? $"{name} ELENDİ" : $"Takımından {name} elendi";
+            killText.color = enemyDied ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.35f);
+            killTimer = 2.5f;
         }
 
         /// <summary>Atış yapınca nişangâh açılır.</summary>
@@ -194,7 +238,17 @@ namespace Oyun
             selectRoot = bg.rectTransform;
             selectRoot.anchorMin = Vector2.zero; selectRoot.anchorMax = Vector2.one; selectRoot.offsetMin = selectRoot.offsetMax = Vector2.zero;
 
-            Ui.Text("Title", selectRoot, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(1600, 120), "ELEMENTİNİ SEÇ", 90).fontStyle = FontStyle.Bold;
+            Ui.Text("Title", selectRoot, new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(1600, 120), "ELEMENTİNİ SEÇ", 84).fontStyle = FontStyle.Bold;
+
+            // Mod seçimi: 1v1 / 2v2 / 4v4 (botlara karşı)
+            for (int i = 0; i < 3; i++)
+            {
+                int size = ModeSizes[i];
+                int idx = i;
+                modeButtons[i] = Ui.Button("Mode" + size, selectRoot, new Vector2(0.5f, 1), new Vector2((i - 1) * 250f, -200), new Vector2(220, 80),
+                    $"{size} v {size}", new Color(0.2f, 0.2f, 0.28f), () => { ModeChosen?.Invoke(size); HighlightMode(idx); }, 40);
+            }
+            HighlightMode(0);
 
             var elements = new[] { Element.Fire, Element.Water, Element.Earth, Element.Air };
             for (int i = 0; i < 4; i++)
@@ -213,6 +267,13 @@ namespace Oyun
                 list += "\nGüçlü: " + ElementInfo.ElementName(ElementInfo.Beats(e));
                 Ui.Text("Skills", t, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(360, 220), list, 30);
             }
+        }
+
+        void HighlightMode(int index)
+        {
+            for (int i = 0; i < modeButtons.Length; i++)
+                if (modeButtons[i] != null)
+                    modeButtons[i].targetGraphic.color = i == index ? new Color(0.95f, 0.6f, 0.15f) : new Color(0.2f, 0.2f, 0.28f);
         }
 
         void BuildResult()
@@ -236,14 +297,19 @@ namespace Oyun
             battleRoot.gameObject.SetActive(false);
         }
 
-        public void ShowBattle(Fighter player, Fighter enemy)
+        public void ShowBattle(Fighter player, System.Collections.Generic.List<Fighter> allies, System.Collections.Generic.List<Fighter> enemies)
         {
+            var enemy = enemies[0];
             selectRoot.gameObject.SetActive(false);
             resultRoot.gameObject.SetActive(false);
             battleRoot.gameObject.SetActive(true);
             trackedPlayer = player;
             playerName.text = $"{ElementInfo.HeroName(player.Element)} ({ElementInfo.ElementName(player.Element)})  SEN";
-            enemyName.text = $"BOT  {ElementInfo.HeroName(enemy.Element)} ({ElementInfo.ElementName(enemy.Element)})";
+            enemyName.text = enemies.Count == 1
+                ? $"BOT  {ElementInfo.HeroName(enemy.Element)} ({ElementInfo.ElementName(enemy.Element)})"
+                : $"RAKİP TAKIM ({enemies.Count} kişi)";
+            BuildTeamDots(allies.Count, enemies.Count);
+            combo = 0; comboTimer = 0f; comboText.text = ""; killText.text = "";
             for (int i = 0; i < 3; i++)
             {
                 SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, i == 2 ? 0.0f : 0.25f);
@@ -267,19 +333,23 @@ namespace Oyun
             bigText.transform.localScale = Vector3.one * 1.4f;
         }
 
-        public void UpdateBattle(Fighter player, Fighter enemy, float timeLeft, int playerWins, int enemyWins)
+        public void UpdateBattle(Fighter player, System.Collections.Generic.List<Fighter> allies, System.Collections.Generic.List<Fighter> enemies, float timeLeft, int playerWins, int enemyWins)
         {
-            SetHp(playerHp, playerHpLag, player);
-            SetHp(enemyHp, enemyHpLag, enemy);
+            SetHp(playerHp, playerHpLag, player.Health / player.MaxHealth);
+            // Sağdaki bar: rakip takımın toplam canı
+            float sum = 0f, max = 0f;
+            foreach (var e in enemies) { sum += e.Health; max += e.MaxHealth; }
+            SetHp(enemyHp, enemyHpLag, max > 0f ? sum / max : 0f);
+            for (int i = 0; i < allyDots.Count && i < allies.Count; i++) allyDots[i].color = allies[i].IsDead ? new Color(0.3f, 0.3f, 0.3f, 0.6f) : new Color(0.3f, 0.7f, 1f);
+            for (int i = 0; i < enemyDots.Count && i < enemies.Count; i++) enemyDots[i].color = enemies[i].IsDead ? new Color(0.3f, 0.3f, 0.3f, 0.6f) : new Color(1f, 0.3f, 0.25f);
             timerText.text = Mathf.CeilToInt(Mathf.Max(0, timeLeft)).ToString();
             scoreText.text = $"{playerWins} - {enemyWins}";
             for (int i = 0; i < 3; i++)
                 SkillButtons[i].SetCooldown(player.CooldownFraction(i), player.CooldownRemaining(i));
         }
 
-        static void SetHp(Image fill, Image lag, Fighter f)
+        static void SetHp(Image fill, Image lag, float k)
         {
-            float k = f.Health / f.MaxHealth;
             fill.fillAmount = k;
             fill.color = Color.Lerp(new Color(0.9f, 0.15f, 0.1f), new Color(0.25f, 0.9f, 0.3f), k);
             // Arkadaki açık renk bar yavaşça iner: alınan hasar gözle görülür
@@ -299,6 +369,18 @@ namespace Oyun
                     hitMarkerTimer -= Time.deltaTime;
                     hitMarker.gameObject.SetActive(hitMarkerTimer > 0f);
                 }
+            }
+
+            if (comboTimer > 0f)
+            {
+                comboTimer -= Time.deltaTime;
+                comboText.transform.localScale = Vector3.Lerp(comboText.transform.localScale, Vector3.one, Time.deltaTime * 12f);
+                if (comboTimer <= 0f) { comboText.text = ""; combo = 0; }
+            }
+            if (killTimer > 0f)
+            {
+                killTimer -= Time.deltaTime;
+                if (killTimer <= 0f) killText.text = "";
             }
 
             if (bigTextTimer > 0f)

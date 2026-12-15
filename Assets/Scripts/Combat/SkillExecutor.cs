@@ -26,6 +26,8 @@ namespace Oyun
                     VfxFactory.Burst(el, origin + Vector3.up * 0.2f, s.Radius, big: true);
                     CameraShake.Shake(0.25f, 0.25f);
                     HitArea(caster, s, origin, s.Radius, origin);
+                    if (el == Element.Fire) GroundHazards.FireZone(caster, origin, s.Radius * 0.8f, 3f, 12f); // yerde yanan halka kalır
+                    if (el == Element.Earth) GroundHazards.SpikeRing(origin, s.Radius, 1.4f);                // yerden sivri kayalar fırlar
                     break;
 
                 case SkillKind.TargetArea:
@@ -62,6 +64,8 @@ namespace Oyun
 
                 case SkillKind.Shield:
                     caster.StartShield(s.Duration, s.Power);
+                    // Toprak: önüne yerden kaya duvar yükselir, mermileri keser
+                    if (el == Element.Earth) GroundHazards.RockWall(origin + caster.Facing * 2.6f, caster.Facing, 4.5f, 2.6f, s.Duration + 1.5f);
                     VfxFactory.Burst(el, origin, 2.2f, big: false);
                     break;
 

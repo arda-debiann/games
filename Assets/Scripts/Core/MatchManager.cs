@@ -1,11 +1,13 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Oyun
 {
     /// <summary>
-    /// Maç akışı: karakter seçimi → geri sayım → raunt (90 sn) → 3 rauntun en iyisi → sonuç ekranı.
-    /// Şimdilik rakip bot. Online PvP eklenince BotBrain yerine ağdan gelen oyuncu kullanılacak.
+    /// Maç akışı: mod + karakter seçimi → geri sayım → raunt (90 sn) → 3 rauntun en iyisi → sonuç ekranı.
+    /// Modlar: 1v1, 2v2, 4v4. Şimdilik senin dışındaki herkes bot (çevrimdışı).
+    /// Online PvP eklenince botların yerine ağdan gelen oyuncular konacak (Fighter aynı kalır, sadece kontrolcü değişir).
     /// </summary>
     public class MatchManager : MonoBehaviour
     {
@@ -16,11 +18,15 @@ namespace Oyun
         ThirdPersonCamera tpCamera;
         PlayerController playerController;
         QualityManager quality;
-        Fighter player, enemy;
+        Fighter player;
+        readonly List<Fighter> teamA = new List<Fighter>(); // senin takımın (0)
+        readonly List<Fighter> teamB = new List<Fighter>(); // rakip takım (1)
         int playerWins, enemyWins;
         float timeLeft;
         bool roundActive;
         Element lastChoice;
+        int teamSize = 1;
+        Transform spectating;
 
         void Start()
         {
@@ -30,12 +36,23 @@ namespace Oyun
 
             hud = Hud.Create();
             hud.CharacterChosen = StartMatch;
+            hud.ModeChosen = size => teamSize = size;
             hud.PlayAgain = () => StartMatch(lastChoice);
             hud.ChangeCharacter = () => { Cleanup(); hud.ShowSelect(); };
             hud.JumpButton.Pressed = () => { if (player != null) player.Jump(); };
             hud.ToggleQuality = () => { quality.Toggle(); hud.SetQualityLabel(quality.High); };
             hud.SetQualityLabel(quality.High);
             hud.ShowSelect();
+            Fighter.AnySkillUsed += OnAnySkillUsed;
+        }
+
+        void OnDestroy() => Fighter.AnySkillUsed -= OnAnySkillUsed;
+
+        void OnAnySkillUsed(Fighter f, int index)
+        {
+            // Özel yetenek ve ultide yeteneğin adı karakterin üstünde belirir (temel saldırıda değil, ekran dolmasın)
+            if (index == 0) return;
+            SkillCallout.Spawn(f, f.Skills[index].Name, f.Skills[index].IsUltimate);
         }
 
         void StartMatch(Element choice)
@@ -43,12 +60,24 @@ namespace Oyun
             Cleanup();
             lastChoice = choice;
 
-            // Bot, oyuncudan farklı rastgele bir element alır
-            Element botElement;
-            do { botElement = (Element)Random.Range(0, 4); } while (botElement == choice);
-
-            player = SpawnFighter(choice, 0);
-            enemy = SpawnFighter(botElement, 1);
+            // Takımlar: sen + (n-1) bot arkadaş, karşıda n bot. Aynı takımda mümkünse farklı elementler.
+            player = SpawnFighter(choice, 0, "SEN", true);
+            teamA.Add(player);
+            var usedA = new List<Element> { choice };
+            for (int i = 1; i < teamSize; i++)
+            {
+                var e = PickElement(usedA);
+                usedA.Add(e);
+                teamA.Add(SpawnFighter(e, 0, ElementInfo.HeroName(e), false));
+            }
+            var usedB = new List<Element>();
+            if (teamSize == 1) usedB.Add(choice); // 1v1'de bot senden farklı element alsın
+            for (int i = 0; i < teamSize; i++)
+            {
+                var e = PickElement(usedB);
+                usedB.Add(e);
+                teamB.Add(SpawnFighter(e, 1, ElementInfo.HeroName(e), false));
+            }
 
             playerController = player.gameObject.AddComponent<PlayerController>();
             playerController.Fighter = player;
@@ -62,24 +91,42 @@ namespace Oyun
                 hud.SkillButtons[i].Pressed = () => player.TryUseSkill(idx);
             }
 
-            var bot = enemy.gameObject.AddComponent<BotBrain>();
-            bot.Fighter = enemy;
-            bot.Difficulty = 0.5f; // (tahmin) orta zorluk
-
-            player.Died += OnDied;
-            enemy.Died += OnDied;
-
+            foreach (var f in AllFighters())
+            {
+                if (f != player)
+                {
+                    var bot = f.gameObject.AddComponent<BotBrain>();
+                    bot.Fighter = f;
+                    bot.Difficulty = 0.5f; // (tahmin) orta zorluk
+                }
+                f.Died += OnDied;
+            }
 
             playerWins = enemyWins = 0;
-            hud.ShowBattle(player, enemy);
+            hud.ShowBattle(player, teamA, teamB);
             StartCoroutine(RoundRoutine());
         }
 
-        Fighter SpawnFighter(Element e, int team)
+        static Element PickElement(List<Element> used)
         {
-            var go = new GameObject(ElementInfo.HeroName(e) + (team == 0 ? " (Oyuncu)" : " (Bot)"));
+            var free = new List<Element>();
+            for (int i = 0; i < 4; i++) if (!used.Contains((Element)i)) free.Add((Element)i);
+            return free.Count > 0 ? free[Random.Range(0, free.Count)] : (Element)Random.Range(0, 4);
+        }
+
+        IEnumerable<Fighter> AllFighters()
+        {
+            foreach (var f in teamA) yield return f;
+            foreach (var f in teamB) yield return f;
+        }
+
+        Fighter SpawnFighter(Element e, int team, string displayName, bool local)
+        {
+            var go = new GameObject(ElementInfo.HeroName(e) + (local ? " (Oyuncu)" : team == 0 ? " (Bot dost)" : " (Bot rakip)"));
             go.AddComponent<CharacterController>();
             var f = go.AddComponent<Fighter>();
+            f.DisplayName = displayName;
+            f.IsLocal = local;
             f.Init(e, team);
             return f;
         }
@@ -87,10 +134,13 @@ namespace Oyun
         IEnumerator RoundRoutine()
         {
             roundActive = false;
-            Vector3 p0 = ArenaBuilder.SpawnPoint(0), p1 = ArenaBuilder.SpawnPoint(1);
-            player.ResetForRound(p0, (p1 - p0).normalized);
-            enemy.ResetForRound(p1, (p0 - p1).normalized);
-            player.CanAct = enemy.CanAct = false;
+            spectating = null;
+            Vector3 centerA = ArenaBuilder.SpawnPoint(0), centerB = ArenaBuilder.SpawnPoint(1);
+            for (int i = 0; i < teamA.Count; i++)
+                teamA[i].ResetForRound(ArenaBuilder.SpawnPoint(0, i, teamA.Count), (centerB - centerA).normalized);
+            for (int i = 0; i < teamB.Count; i++)
+                teamB[i].ResetForRound(ArenaBuilder.SpawnPoint(1, i, teamB.Count), (centerA - centerB).normalized);
+            SetCanAct(false);
             timeLeft = RoundTime;
             tpCamera.SnapBehind(player.transform);
 
@@ -102,45 +152,74 @@ namespace Oyun
                 yield return new WaitForSeconds(0.8f);
             }
             hud.Flash("SAVAŞ!", 0.8f);
-            player.CanAct = enemy.CanAct = true;
+            SetCanAct(true);
             roundActive = true;
+        }
+
+        void SetCanAct(bool on)
+        {
+            foreach (var f in AllFighters())
+            {
+                f.CanAct = on;
+                if (!on) f.SetMoveInput(Vector3.zero);
+            }
+        }
+
+        static int Alive(List<Fighter> team)
+        {
+            int n = 0;
+            foreach (var f in team) if (!f.IsDead) n++;
+            return n;
+        }
+
+        static float TeamHealth(List<Fighter> team)
+        {
+            float h = 0f;
+            foreach (var f in team) h += f.Health;
+            return h;
         }
 
         void Update()
         {
-            if (player == null || enemy == null) return;
-            hud.UpdateBattle(player, enemy, timeLeft, playerWins, enemyWins);
+            if (player == null) return;
+            hud.UpdateBattle(player, teamA, teamB, timeLeft, playerWins, enemyWins);
             hud.SetCrosshairOnEnemy(playerController != null && playerController.Aimed != null && playerController.Aimed.Team != player.Team);
             // Telefonda temel saldırı düğmesini basılı tutunca seri atış
             if (roundActive && hud.SkillButtons[0].Held) player.TryUseSkill(0);
-            if (!roundActive) return;
 
+            // Sen öldüysen ve takımında yaşayan varsa kamera onu izler
+            if (roundActive && player.IsDead && (spectating == null || spectating.GetComponent<Fighter>().IsDead))
+            {
+                foreach (var f in teamA)
+                    if (!f.IsDead) { spectating = f.transform; tpCamera.Target = spectating; hud.Flash("İZLİYORSUN: " + f.DisplayName, 1.2f); break; }
+            }
+
+            if (!roundActive) return;
             timeLeft -= Time.deltaTime;
             if (timeLeft <= 0f)
-                EndRound(player.Health >= enemy.Health);
+                EndRound(TeamHealth(teamA) >= TeamHealth(teamB));
         }
 
         void OnDied(Fighter f)
         {
-            hud.SetCrosshairOnEnemy(playerController != null && playerController.Aimed != null && playerController.Aimed.Team != player.Team);
-            // Telefonda temel saldırı düğmesini basılı tutunca seri atış
-            if (roundActive && hud.SkillButtons[0].Held) player.TryUseSkill(0);
             if (!roundActive) return;
-            EndRound(f == enemy);
+            if (f.Team == 1 && f != null) hud.ShowKill(f.DisplayName, true);
+            else if (f.Team == 0) hud.ShowKill(f.DisplayName, false);
+            if (Alive(teamB) == 0) EndRound(true);
+            else if (Alive(teamA) == 0) EndRound(false);
         }
 
         void EndRound(bool playerWon)
         {
             roundActive = false;
-            player.CanAct = enemy.CanAct = false;
-            player.SetMoveInput(Vector3.zero);
+            SetCanAct(false);
             if (playerWon) playerWins++; else enemyWins++;
             StartCoroutine(AfterRound(playerWon));
         }
 
         IEnumerator AfterRound(bool playerWon)
         {
-            hud.Flash(playerWon ? "RAUNDU KAZANDIN" : "RAUNDU KAYBETTİN", 2f);
+            hud.Flash(playerWon ? "RAUNDU KAZANDINIZ" : "RAUNDU KAYBETTİNİZ", 2f);
             Time.timeScale = 0.35f; // kısa ağır çekim: vuruş hissi
             yield return new WaitForSecondsRealtime(1.0f);
             Time.timeScale = 1f;
@@ -160,13 +239,15 @@ namespace Oyun
             StopAllCoroutines();
             Time.timeScale = 1f;
             roundActive = false;
-            if (player != null) Destroy(player.gameObject);
-            if (enemy != null) Destroy(enemy.gameObject);
-            player = enemy = null;
+            foreach (var f in AllFighters()) if (f != null) Destroy(f.gameObject);
+            teamA.Clear(); teamB.Clear();
+            player = null;
             playerController = null;
+            spectating = null;
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             foreach (var p in FindObjectsByType<Projectile>(FindObjectsSortMode.None)) Destroy(p.gameObject);
             foreach (var a in FindObjectsByType<DelayedArea>(FindObjectsSortMode.None)) Destroy(a.gameObject);
+            foreach (var h in FindObjectsByType<HazardRunner>(FindObjectsSortMode.None)) Destroy(h.gameObject);
         }
     }
 }

@@ -42,7 +42,7 @@ namespace Oyun
             model = new GameObject("Model").transform;
             model.SetParent(transform, false);
 
-            if (f.Team != 0) BuildOverheadBar();
+            if (!f.IsLocal) BuildOverheadBar(f);
             if (TryLoadRealModel(f)) { CommonExtras(f); return; }
 
             // Gövde
@@ -154,8 +154,10 @@ namespace Oyun
             if (Mathf.Abs(snapped) > 1f) realModel.Rotate(0f, snapped, 0f, Space.World);
         }
 
-        void BuildOverheadBar()
+        /// <summary>Kafanın üstünde isim + can barı. Takım arkadaşı mavi, rakip kırmızı.</summary>
+        void BuildOverheadBar(Fighter f)
         {
+            bool ally = f.Team == 0;
             hpBar = new GameObject("HpBar").transform;
             hpBar.SetParent(transform, false);
             hpBar.localPosition = new Vector3(0, 2.45f, 0);
@@ -172,16 +174,34 @@ namespace Oyun
             fill.transform.SetParent(pivot, false);
             fill.transform.localPosition = new Vector3(0.62f, 0, 0);
             fill.transform.localScale = new Vector3(1.24f, 0.09f, 1f);
-            fill.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(new Color(0.95f, 0.2f, 0.15f, 0.95f));
+            var fillColor = ally ? new Color(0.25f, 0.7f, 1f, 0.95f) : new Color(0.95f, 0.2f, 0.15f, 0.95f);
+            fill.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(fillColor);
             hpFill = pivot;
             foreach (var r in hpBar.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // İsim yazısı (barın hemen üstünde)
+            var nameGo = new GameObject("Name");
+            nameGo.transform.SetParent(hpBar, false);
+            nameGo.transform.localPosition = new Vector3(0, 0.2f, 0);
+            var tm = nameGo.AddComponent<TextMesh>();
+            tm.text = string.IsNullOrEmpty(f.DisplayName) ? ElementInfo.HeroName(f.Element) : f.DisplayName;
+            tm.font = Ui.DefaultFont;
+            tm.fontSize = 48;
+            tm.characterSize = 0.045f;
+            tm.anchor = TextAnchor.LowerCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.fontStyle = FontStyle.Bold;
+            tm.color = ally ? new Color(0.65f, 0.88f, 1f) : new Color(1f, 0.6f, 0.55f);
+            var mr = nameGo.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = tm.font.material;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         void CommonExtras(Fighter f)
         {
-            // Takım halkası (ayak altında): mavi = sen, kırmızı = rakip
+            // Takım halkası (ayak altında): sarı = sen, mavi = takım arkadaşın, kırmızı = rakip
             var ring = Prim(PrimitiveType.Cylinder, transform, new Vector3(0, 0.02f, 0), new Vector3(1.4f, 0.01f, 1.4f));
-            var teamColor = f.Team == 0 ? new Color(0.2f, 0.6f, 1f, 0.55f) : new Color(1f, 0.2f, 0.2f, 0.55f);
+            var teamColor = f.IsLocal ? new Color(1f, 0.85f, 0.2f, 0.55f) : f.Team == 0 ? new Color(0.2f, 0.6f, 1f, 0.55f) : new Color(1f, 0.2f, 0.2f, 0.55f);
             ring.GetComponent<Renderer>().sharedMaterial = Mats.Transparent(teamColor);
 
             // Kalkan: hazır efekt varsa ({Element}_Shield) onu, yoksa yarı saydam küre

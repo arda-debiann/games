@@ -278,6 +278,30 @@ namespace Oyun
             Object.Destroy(root, 2f);
         }
 
+        /// <summary>Yerde yanan alev alanı (ateşin yerde bıraktığı iz). Hazır efekt varsa Fire_Ground prefabını kullanır.</summary>
+        public static GameObject GroundFlames(Vector3 pos, float radius, float duration)
+        {
+            var custom = SpawnPrefab("Fire_Ground", pos, Quaternion.identity, null, duration + 1f, Mathf.Max(0.4f, radius * 0.6f));
+            if (custom != null) return custom;
+
+            var ps = Make("GroundFlames", pos + Vector3.up * 0.05f, null, additive: true);
+            var m = ps.main;
+            m.loop = true; m.duration = 1f;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.8f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.6f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.6f + radius * 0.12f);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.55f, 0.1f), new Color(1f, 0.85f, 0.3f));
+            m.gravityModifier = -0.25f;
+            var em = ps.emission; em.rateOverTime = N(18f * radius * radius + 10f);
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = radius; sh.rotation = new Vector3(-90, 0, 0);
+            ColorOverLife(ps, Color.white, new Color(1f, 0.3f, 0.05f, 0f));
+            Shrink(ps);
+            ps.Play();
+            ps.gameObject.AddComponent<StopAfter>().time = duration;
+            if (radius >= 2f) FlashLight(Element.Fire, pos + Vector3.up * 0.6f, radius * 2.5f, Mathf.Min(duration, 1.5f));
+            return ps.gameObject;
+        }
+
         /// <summary>Su dalgası: önüne doğru yayılan koni.</summary>
         public static void Wave(Element e, Vector3 pos, Vector3 dir, float length)
         {

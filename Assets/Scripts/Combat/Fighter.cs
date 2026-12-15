@@ -23,6 +23,10 @@ namespace Oyun
         public bool IsShielded => shieldTimer > 0f;
         public bool CanAct { get; set; } = true; // geri sayım sırasında kapalı
         public Vector3 Facing { get; private set; } = Vector3.forward;
+        /// <summary>Kafanın üstünde görünen isim. Init'ten önce ayarlanır.</summary>
+        public string DisplayName { get; set; } = "";
+        /// <summary>Bu cihazda oynayan oyuncu mu? (Onun kafasında bar gösterilmez.)</summary>
+        public bool IsLocal { get; set; }
 
         /// <summary>Nişan alınan dünya noktası. Oyuncuda nişangâhın gösterdiği yer, botta rakibin gövdesi.</summary>
         public Vector3 AimPoint { get; set; }
@@ -37,6 +41,8 @@ namespace Oyun
         public event Action<Fighter, float> Damaged;
         public event Action<Fighter> Died;
         public event Action<Fighter, int> SkillUsed;
+        /// <summary>Herhangi bir savaşçı yetenek kullandığında (ekranda yetenek adı için).</summary>
+        public static event Action<Fighter, int> AnySkillUsed;
 
         CharacterController controller;
         readonly float[] cooldowns = new float[3];
@@ -119,6 +125,7 @@ namespace Oyun
             SkillExecutor.Execute(this, Skills[index], FindNearestEnemy());
             visual.PlayCast();
             SkillUsed?.Invoke(this, index);
+            AnySkillUsed?.Invoke(this, index);
             return true;
         }
 

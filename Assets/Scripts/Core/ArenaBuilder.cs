@@ -251,9 +251,13 @@ namespace Oyun
             RenderSettings.fogEndDistance = 220f;
         }
 
-        public static Vector3 SpawnPoint(int team)
+        public static Vector3 SpawnPoint(int team) => SpawnPoint(team, 0, 1);
+
+        /// <summary>Takım modlarında oyuncular yan yana dizilir (4 m arayla).</summary>
+        public static Vector3 SpawnPoint(int team, int index, int count)
         {
-            var p = team == 0 ? new Vector3(0, 0, -22) : new Vector3(0, 0, 22);
+            float x = (index - (count - 1) * 0.5f) * 4f;
+            var p = team == 0 ? new Vector3(x, 0, -22) : new Vector3(-x, 0, 22);
             p.y = HeightAt(p) + 0.1f;
             return p;
         }
