@@ -55,6 +55,29 @@ namespace Oyun
             }
         }
 
+        static Sprite vignette;
+        /// <summary>Ortası saydam, kenarları dolu yumuşak çerçeve (hasar alınca kırmızı kenar için).</summary>
+        public static Sprite Vignette
+        {
+            get
+            {
+                if (vignette != null) return vignette;
+                const int s = 128;
+                var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                var px = new Color[s * s];
+                for (int y = 0; y < s; y++)
+                    for (int x = 0; x < s; x++)
+                    {
+                        float dx = (x + 0.5f) / s * 2f - 1f, dy = (y + 0.5f) / s * 2f - 1f;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy) / 1.41f;
+                        px[y * s + x] = new Color(1, 1, 1, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1f, d)));
+                    }
+                tex.SetPixels(px); tex.Apply();
+                vignette = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+                return vignette;
+            }
+        }
+
         public static Canvas CreateCanvas()
         {
             var go = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -130,7 +153,7 @@ namespace Oyun
             var img = Image(name, parent, anchor, pos, size, color);
             var b = img.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
-            b.onClick.AddListener(() => onClick());
+            b.onClick.AddListener(() => { Sfx.Play2D("ui_click", 0.6f); onClick(); });
             Text("Label", img.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size, label, fontSize);
             return b;
         }

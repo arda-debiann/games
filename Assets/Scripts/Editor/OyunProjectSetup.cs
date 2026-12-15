@@ -28,6 +28,7 @@ namespace Oyun.EditorTools
             // Oyun kodla ürettiği malzeme/mesh'leri statik önbellekte tutuyor. "Domain reload" kapalıysa
             // ikinci Play'de önbellekte silinmiş malzemeler kalır ve kayalar PEMBE görünür. Bu yüzden her zaman açık tut.
             if (EditorSettings.enterPlayModeOptionsEnabled) EditorSettings.enterPlayModeOptionsEnabled = false;
+            EditorApplication.delayCall += UpgradeOldVfxMeshes;
             EditorApplication.delayCall += () =>
             {
                 if (SessionState.GetBool(DoneKey, false)) return;
@@ -130,6 +131,26 @@ namespace Oyun.EditorTools
                 arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = sh;
             }
             so.ApplyModifiedProperties();
+        }
+
+        /// <summary>
+        /// Cartoon FX paketindeki bazı mesh dosyaları eski biçimde (sürüm 9) kaydedilmiş; Unity 6 bunları çizmeyebilir.
+        /// Bir kereliğine yeniden kaydederek yeni biçime çevir.
+        /// </summary>
+        static void UpgradeOldVfxMeshes()
+        {
+            const string key = "oyun_vfx_mesh_upgrade_v1";
+            if (EditorPrefs.GetBool(key, false)) return;
+            if (!AssetDatabase.IsValidFolder("Assets/JMO Assets")) return;
+            var paths = new System.Collections.Generic.List<string>();
+            foreach (var guid in AssetDatabase.FindAssets("t:Mesh", new[] { "Assets/JMO Assets" }))
+            {
+                var p = AssetDatabase.GUIDToAssetPath(guid);
+                if (p.EndsWith(".asset")) paths.Add(p);
+            }
+            if (paths.Count > 0) AssetDatabase.ForceReserializeAssets(paths);
+            EditorPrefs.SetBool(key, true);
+            Debug.Log($"[OYUN] {paths.Count} efekt mesh'i yeni biçime çevrildi.");
         }
     }
 }

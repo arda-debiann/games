@@ -27,14 +27,26 @@ namespace Oyun
         Element lastChoice;
         int teamSize = 1;
         Transform spectating;
+        MenuUi menu;
+        float orbitAngle;
+        bool paused;
 
         void Start()
         {
+            Sfx.Init();
             ArenaBuilder.Build();
             tpCamera = ThirdPersonCamera.Setup();
             quality = QualityManager.Create(tpCamera.Cam);
 
             hud = Hud.Create();
+            menu = MenuUi.Create(hud.GetComponent<Canvas>());
+            menu.PlayPressed = () => { menu.Hide(); hud.ShowSelect(); };
+            menu.ResumePressed = Resume;
+            menu.QuitToMenuPressed = GoToMainMenu;
+            menu.QualityToggled = () => { quality.Toggle(); hud.SetQualityLabel(quality.High); };
+            menu.QualityIsHigh = () => quality.High;
+            hud.BackToMenu = GoToMainMenu;
+            hud.PausePressed = Pause;
             hud.CharacterChosen = StartMatch;
             hud.ModeChosen = size => teamSize = size;
             hud.PlayAgain = () => StartMatch(lastChoice);
@@ -42,14 +54,34 @@ namespace Oyun
             hud.JumpButton.Pressed = () => { if (player != null) player.Jump(); };
             hud.ToggleQuality = () => { quality.Toggle(); hud.SetQualityLabel(quality.High); };
             hud.SetQualityLabel(quality.High);
-            hud.ShowSelect();
+            GoToMainMenu();
             Fighter.AnySkillUsed += OnAnySkillUsed;
+            Fighter.AnyHit += OnAnyHit;
         }
 
-        void OnDestroy() => Fighter.AnySkillUsed -= OnAnySkillUsed;
+        void OnDestroy() { Fighter.AnySkillUsed -= OnAnySkillUsed; Fighter.AnyHit -= OnAnyHit; }
+
+        void OnAnyHit(Fighter attacker, Fighter victim, float dmg)
+        {
+            // Senin vuruşların ve sana gelen vuruşlar daha duyulur
+            bool mine = attacker == player || victim == player;
+            // Öldürücü vuruşta kısacık donma: vuruş "oturur"
+            if (attacker == player && victim.IsDead && roundActive) StartCoroutine(HitStop(0.09f));
+            Sfx.Play(dmg >= 100f ? "crit" : "hit", victim.transform.position + Vector3.up, mine ? 0.9f : 0.45f);
+        }
+
+        static string CastSound(Element e) => e switch
+        {
+            Element.Fire => "fire_cast", Element.Water => "water_cast", Element.Earth => "earth_cast", _ => "air_cast",
+        };
 
         void OnAnySkillUsed(Fighter f, int index)
         {
+            var sk = f.Skills[index];
+            float vol = f == player ? 0.7f : 0.4f;
+            if (sk.Kind == SkillKind.Dash) Sfx.Play("dash", f.transform.position, vol);
+            else Sfx.Play(CastSound(f.Element), f.transform.position + Vector3.up, index == 0 ? vol * 0.7f : vol);
+            if (sk.IsUltimate) Sfx.Play("ult", f.transform.position, vol);
             // Özel yetenek ve ultide yeteneğin adı karakterin üstünde belirir (temel saldırıda değil, ekran dolmasın)
             if (index == 0) return;
             SkillCallout.Spawn(f, f.Skills[index].Name, f.Skills[index].IsUltimate);
@@ -61,7 +93,7 @@ namespace Oyun
             lastChoice = choice;
 
             // Takımlar: sen + (n-1) bot arkadaş, karşıda n bot. Aynı takımda mümkünse farklı elementler.
-            player = SpawnFighter(choice, 0, "SEN", true);
+            player = SpawnFighter(choice, 0, GameSettings.PlayerName, true);
             teamA.Add(player);
             var usedA = new List<Element> { choice };
             for (int i = 1; i < teamSize; i++)
@@ -97,7 +129,7 @@ namespace Oyun
                 {
                     var bot = f.gameObject.AddComponent<BotBrain>();
                     bot.Fighter = f;
-                    bot.Difficulty = 0.5f; // (tahmin) orta zorluk
+                    bot.Difficulty = GameSettings.BotSkill; // Ayarlar > Bot zorluğu
                 }
                 f.Died += OnDied;
             }
@@ -131,6 +163,14 @@ namespace Oyun
             return f;
         }
 
+        IEnumerator HitStop(float seconds)
+        {
+            if (paused) yield break;
+            Time.timeScale = 0.05f;
+            yield return new WaitForSecondsRealtime(seconds);
+            if (!paused && Time.timeScale < 0.1f) Time.timeScale = 1f;
+        }
+
         IEnumerator RoundRoutine()
         {
             roundActive = false;
@@ -149,9 +189,11 @@ namespace Oyun
             for (int i = 3; i > 0; i--)
             {
                 hud.Flash(i.ToString(), 0.9f);
+                Sfx.Play2D("beep", 0.6f);
                 yield return new WaitForSeconds(0.8f);
             }
             hud.Flash("SAVAŞ!", 0.8f);
+            Sfx.Play2D("go", 0.7f);
             SetCanAct(true);
             roundActive = true;
         }
@@ -179,9 +221,67 @@ namespace Oyun
             return h;
         }
 
+        void GoToMainMenu()
+        {
+            Cleanup();
+            paused = false;
+            Time.timeScale = 1f;
+            PlayerController.InputEnabled = true;
+            hud.HideAll();
+            menu.ShowMain();
+        }
+
+        void Pause()
+        {
+            if (player == null || paused) return;
+            paused = true;
+            Time.timeScale = 0f;
+            PlayerController.InputEnabled = false;
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            menu.ShowPause();
+        }
+
+        void Resume()
+        {
+            if (!paused) return;
+            paused = false;
+            Time.timeScale = 1f;
+            PlayerController.InputEnabled = true;
+            menu.Hide();
+        }
+
+        /// <summary>Menüdeyken kamera arenanın etrafında yavaşça döner.</summary>
+        void MenuOrbit()
+        {
+            orbitAngle += Time.unscaledDeltaTime * 4f;
+            var rig = tpCamera.transform;
+            tpCamera.Target = null;
+            var rot = Quaternion.Euler(0f, orbitAngle, 0f);
+            Vector3 pos = rot * new Vector3(0f, 0f, -44f);
+            pos.y = Mathf.Max(ArenaBuilder.HeightAt(pos), 0f) + 11f;
+            rig.position = pos;
+            rig.rotation = Quaternion.LookRotation(new Vector3(0f, 2f, 0f) - pos);
+            tpCamera.Cam.transform.localPosition = Vector3.zero;
+            tpCamera.Cam.transform.localRotation = Quaternion.identity;
+        }
+
+        static bool PauseKey()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            return k != null && k.pKey.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(KeyCode.P);
+#else
+            return false;
+#endif
+        }
+
         void Update()
         {
-            if (player == null) return;
+            if (player == null) { MenuOrbit(); return; }
+            if (PauseKey()) { if (paused) Resume(); else Pause(); }
+            if (paused) return;
             hud.UpdateBattle(player, teamA, teamB, timeLeft, playerWins, enemyWins);
             hud.SetCrosshairOnEnemy(playerController != null && playerController.Aimed != null && playerController.Aimed.Team != player.Team);
             // Telefonda temel saldırı düğmesini basılı tutunca seri atış
@@ -203,6 +303,7 @@ namespace Oyun
         void OnDied(Fighter f)
         {
             if (!roundActive) return;
+            Sfx.Play("death", f.transform.position, 0.7f);
             if (f.Team == 1 && f != null) hud.ShowKill(f.DisplayName, true);
             else if (f.Team == 0) hud.ShowKill(f.DisplayName, false);
             if (Alive(teamB) == 0) EndRound(true);
@@ -229,6 +330,7 @@ namespace Oyun
             {
                 Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
                 hud.ShowResult(playerWins > enemyWins);
+                Sfx.Play2D(playerWins > enemyWins ? "win" : "lose", 0.7f);
             }
             else
                 StartCoroutine(RoundRoutine());

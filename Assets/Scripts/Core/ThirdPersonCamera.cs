@@ -33,7 +33,7 @@ namespace Oyun
             }
             cam.fieldOfView = 62f;
             cam.nearClipPlane = 0.1f;
-            cam.farClipPlane = 250f;
+            cam.farClipPlane = 650f; // uzaktaki dağlar görünsün
             cam.clearFlags = CameraClearFlags.Skybox;
 
             var rig = new GameObject("CameraRig");

@@ -87,6 +87,7 @@ namespace Oyun
 
         void Explode(Vector3 at)
         {
+            Sfx.Play(owner.Element == Element.Water ? "splash" : owner.Element == Element.Earth ? "rock_hit" : owner.Element == Element.Air ? "wind_hit" : "explosion", at, 0.25f, 0.15f);
             VfxFactory.Burst(owner.Element, at, skill.Radius * 2f, big: false);
             // Ateş topu yere yakın patlarsa yerde kısa süre yanan iz bırakır
             if (owner.Element == Element.Fire && skill.Kind == SkillKind.Projectile && at.y - SkillExecutor.GroundHeight(at) < 1.2f)

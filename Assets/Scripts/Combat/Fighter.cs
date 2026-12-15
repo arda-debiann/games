@@ -233,6 +233,7 @@ namespace Oyun
         {
             if (IsDead || !CanAct || IsStunned || !controller.isGrounded) return;
             verticalVelocity = 8.5f;
+            Sfx.Play("jump", transform.position, IsLocal ? 0.5f : 0.25f);
         }
 
         public void Heal(float amount)

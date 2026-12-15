@@ -24,6 +24,8 @@ namespace Oyun
         Text playerName, enemyName, timerText, scoreText, bigText, resultText, qualityLabel, comboText, killText;
         float bigTextTimer, comboTimer, killTimer;
         int combo;
+        Image damageEdge;
+        float damageFlash;
         readonly System.Collections.Generic.List<Image> allyDots = new System.Collections.Generic.List<Image>();
         readonly System.Collections.Generic.List<Image> enemyDots = new System.Collections.Generic.List<Image>();
         readonly Button[] modeButtons = new Button[3];
@@ -34,6 +36,8 @@ namespace Oyun
         public Action PlayAgain;
         public Action ChangeCharacter;
         public Action ToggleQuality;
+        public Action BackToMenu;
+        public Action PausePressed;
 
         public static Hud Create()
         {
@@ -56,6 +60,11 @@ namespace Oyun
             bigText = Ui.Text("BigText", battleRoot, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(1200, 200), "", 130);
             bigText.fontStyle = FontStyle.Bold;
 
+            // Hasar alınca ekran kenarı kırmızı yanıp söner
+            damageEdge = Ui.Image("DamageEdge", battleRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2400, 1400), new Color(0.9f, 0.05f, 0.02f, 0f), Ui.Vignette);
+            damageEdge.raycastTarget = false;
+            damageEdge.transform.SetAsFirstSibling();
+
             // Arka arkaya vuruş sayacı (videodaki gibi büyük sayı)
             comboText = Ui.Text("Combo", battleRoot, new Vector2(0.5f, 0.5f), new Vector2(330, 120), new Vector2(400, 160), "", 96);
             comboText.fontStyle = FontStyle.BoldAndItalic;
@@ -65,6 +74,9 @@ namespace Oyun
 
             var q = Ui.Button("Quality", root, new Vector2(1, 1), new Vector2(-120, -150), new Vector2(200, 70), "", new Color(0, 0, 0, 0.45f), () => ToggleQuality?.Invoke(), 28);
             qualityLabel = q.GetComponentInChildren<Text>();
+            q.gameObject.SetActive(false); // kalite artık Ayarlar menüsünde
+            // Duraklatma düğmesi (telefonda Esc yok)
+            Ui.Button("Pause", battleRoot, new Vector2(0.5f, 1f), new Vector2(-200, -60), new Vector2(90, 80), "II", new Color(0, 0, 0, 0.45f), () => PausePressed?.Invoke(), 40);
 
             BuildSelect();
             BuildResult();
@@ -165,6 +177,7 @@ namespace Oyun
 
         void OnAnyHit(Fighter attacker, Fighter victim, float dmg)
         {
+            if (victim == trackedPlayer) damageFlash = Mathf.Min(0.75f, damageFlash + 0.25f + dmg / 400f);
             if (attacker != trackedPlayer || hitMarker == null) return;
             hitMarkerTimer = 0.18f;
             hitMarker.color = victim.IsDead ? new Color(1f, 0.25f, 0.2f) : Color.white;
@@ -215,10 +228,20 @@ namespace Oyun
                 cd.fillAmount = 0;
                 cd.raycastTarget = false;
                 var label = Ui.Text("Name", icon.transform, new Vector2(0.5f, 0), new Vector2(0, -22), new Vector2(300, 40), "", 28);
+                var glyph = Ui.Image("Glyph", icon.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size[i] * 0.58f, new Color(1, 1, 1, 0.95f));
+                glyph.raycastTarget = false;
+                glyph.preserveAspect = true;
+                cd.transform.SetAsLastSibling();
                 var cdText = Ui.Text("CdText", icon.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 100), "", 64);
+                string[] keys = { "Sol tık", "E", "R", "Shift", "Q" };
+                var keyHint = Ui.Text("Key", icon.transform, new Vector2(0.5f, 1f), new Vector2(0, 14), new Vector2(200, 30), i < keys.Length ? keys[i] : "", 22);
+                keyHint.color = new Color(1, 1, 1, 0.7f);
+#if UNITY_ANDROID || UNITY_IOS
+                keyHint.gameObject.SetActive(false);
+#endif
 
                 var b = icon.gameObject.AddComponent<SkillButton>();
-                b.Icon = icon; b.CooldownFill = cd; b.Label = label; b.CooldownText = cdText;
+                b.Icon = icon; b.CooldownFill = cd; b.Label = label; b.CooldownText = cdText; b.Glyph = glyph; b.KeyHint = keyHint;
                 SkillButtons[i] = b;
             }
 
@@ -250,6 +273,7 @@ namespace Oyun
                     $"{size} v {size}", new Color(0.2f, 0.2f, 0.28f), () => { ModeChosen?.Invoke(size); HighlightMode(idx); }, 40);
             }
             HighlightMode(0);
+            Ui.Button("BackMenu", selectRoot, new Vector2(0f, 1f), new Vector2(150, -90), new Vector2(220, 80), "‹ Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 36);
 
             var elements = new[] { Element.Fire, Element.Water, Element.Earth, Element.Air };
             for (int i = 0; i < 4; i++)
@@ -286,10 +310,18 @@ namespace Oyun
             resultText.fontStyle = FontStyle.Bold;
             Ui.Button("Again", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(-260, -80), new Vector2(460, 130), "Tekrar Oyna", new Color(0.2f, 0.6f, 0.3f), () => PlayAgain?.Invoke(), 46);
             Ui.Button("Change", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(260, -80), new Vector2(460, 130), "Karakter Değiştir", new Color(0.25f, 0.35f, 0.7f), () => ChangeCharacter?.Invoke(), 46);
+            Ui.Button("Menu", resultRoot, new Vector2(0.5f, 0.5f), new Vector2(0, -240), new Vector2(460, 110), "Ana Menü", new Color(0.12f, 0.14f, 0.22f, 0.92f), () => BackToMenu?.Invoke(), 42);
             resultRoot.gameObject.SetActive(false);
         }
 
         // ---------- Dışarıdan çağrılanlar ----------
+
+        public void HideAll()
+        {
+            selectRoot.gameObject.SetActive(false);
+            resultRoot.gameObject.SetActive(false);
+            battleRoot.gameObject.SetActive(false);
+        }
 
         public void ShowSelect()
         {
@@ -315,6 +347,7 @@ namespace Oyun
             {
                 SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, player.Skills[i].IsUltimate ? 0.0f : i == 3 ? 0.55f : 0.25f);
                 SkillButtons[i].Label.text = player.Skills[i].Name;
+                if (SkillButtons[i].Glyph != null) SkillButtons[i].Glyph.sprite = SkillIcons.For(player.Skills[i]);
             }
         }
 
@@ -372,6 +405,14 @@ namespace Oyun
                 }
             }
 
+            if (damageEdge != null)
+            {
+                damageFlash = Mathf.MoveTowards(damageFlash, 0f, Time.unscaledDeltaTime * 1.2f);
+                // Can azken kenarda hafif kırmızılık kalır
+                float low = trackedPlayer != null && !trackedPlayer.IsDead ? Mathf.Clamp01(0.3f - trackedPlayer.Health / trackedPlayer.MaxHealth) * 1.2f : 0f;
+                var c = damageEdge.color; c.a = Mathf.Max(damageFlash, low * (0.75f + 0.25f * Mathf.Sin(Time.time * 6f)));
+                damageEdge.color = c;
+            }
             if (comboTimer > 0f)
             {
                 comboTimer -= Time.deltaTime;

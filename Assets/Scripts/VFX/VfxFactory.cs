@@ -219,6 +219,8 @@ namespace Oyun
         /// <summary>Patlama: parlak parlama + kıvılcımlar + duman. big=true ise yerde halka dalgası da çıkar.</summary>
         public static void Burst(Element e, Vector3 pos, float radius, bool big)
         {
+            if (big) GroundMark(e, pos, radius * 0.7f);
+            if (big) Sfx.Play(e == Element.Water ? "splash" : e == Element.Earth ? "rock_hit" : e == Element.Air ? "wind_hit" : "explosion", pos, Mathf.Clamp(radius * 0.25f, 0.5f, 1f));
             var custom = SpawnPrefab(e + (big ? "_Explosion" : "_Impact"), pos, Quaternion.identity, null, 3f, Mathf.Max(0.5f, radius * (big ? 0.5f : 0.8f)));
             if (custom != null)
             {
@@ -320,6 +322,30 @@ namespace Oyun
             ps.Play();
             Object.Destroy(ps.gameObject, duration + 1.5f);
             FlashLight(e, pos + Vector3.up * 2f, radius * 3f, 0.5f);
+        }
+
+        /// <summary>Patlamanın yerde bıraktığı iz (yanık, ıslaklık, çatlak toprak); birkaç saniyede solar.</summary>
+        public static void GroundMark(Element e, Vector3 pos, float radius)
+        {
+            if (Density < 1f || e == Element.Air) return;
+            float y = SkillExecutor.GroundHeight(pos);
+            if (pos.y - y > 2f) return; // havada patladıysa iz yok
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(q.GetComponent<Collider>());
+            q.name = "GroundMark";
+            q.transform.position = new Vector3(pos.x, y + 0.04f, pos.z);
+            q.transform.rotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+            q.transform.localScale = Vector3.one * radius * 2.4f;
+            var r = q.GetComponent<Renderer>();
+            r.sharedMaterial = ParticleMaterial(false);
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Color c = e switch
+            {
+                Element.Fire => new Color(0.06f, 0.04f, 0.03f, 0.85f),
+                Element.Water => new Color(0.05f, 0.09f, 0.12f, 0.55f),
+                _ => new Color(0.18f, 0.13f, 0.08f, 0.8f),
+            };
+            q.AddComponent<FadeMark>().Init(c, 7f);
         }
 
         /// <summary>Su dalgası: önüne doğru yayılan koni.</summary>
@@ -532,5 +558,33 @@ namespace Oyun
         Light l; float start, t;
         void Start() { l = GetComponent<Light>(); start = l.intensity; }
         void Update() { t += Time.deltaTime; l.intensity = Mathf.Lerp(start, 0, t / time); if (t >= time) Destroy(gameObject); }
+    }
+
+    /// <summary>Yerdeki izi yavaşça soldurur.</summary>
+    public class FadeMark : MonoBehaviour
+    {
+        Color color; float life, t;
+        MaterialPropertyBlock mpb; Renderer r;
+        public void Init(Color c, float seconds)
+        {
+            color = c; life = seconds;
+            r = GetComponent<Renderer>();
+            mpb = new MaterialPropertyBlock();
+            Apply(c);
+        }
+        void Apply(Color c)
+        {
+            r.GetPropertyBlock(mpb);
+            mpb.SetColor("_BaseColor", c);
+            mpb.SetColor("_Color", c);
+            r.SetPropertyBlock(mpb);
+        }
+        void Update()
+        {
+            t += Time.deltaTime;
+            var c = color; c.a *= 1f - Mathf.Clamp01((t - life * 0.6f) / (life * 0.4f));
+            Apply(c);
+            if (t >= life) Destroy(gameObject);
+        }
     }
 }

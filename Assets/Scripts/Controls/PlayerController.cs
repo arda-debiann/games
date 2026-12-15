@@ -34,6 +34,7 @@ namespace Oyun
             // --- Bakış ---
             Vector2 look = Look != null ? Look.Consume() : Vector2.zero;
             look += ReadMouseLook() * MouseSensitivity;
+            look *= GameSettings.Sensitivity;
             if (InputEnabled) Camera.AddLook(look);
 
             // --- Nişan ---

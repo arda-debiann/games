@@ -9,6 +9,8 @@ namespace Oyun
     public class SkillButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         public Image Icon;
+        public Image Glyph;          // yetenek ikonu (beyaz şekil)
+        public Text KeyHint;         // bilgisayarda tuş ipucu
         public Image CooldownFill;   // Filled tipinde
         public Text Label;
         public Text CooldownText;

@@ -146,7 +146,11 @@ namespace Oyun
         void FixModelFacing()
         {
             if (realModel == null || animator == null || !animator.isHuman) return;
-            Vector3 body = animator.bodyRotation * Vector3.forward;
+            // Omuzlardan gövde yönünü bul (bodyRotation OnAnimatorIK dışında okununca uyarı veriyor)
+            var ls = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var rs = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            if (ls == null || rs == null) return;
+            Vector3 body = Vector3.Cross(rs.position - ls.position, Vector3.up);
             body.y = 0f;
             if (body.sqrMagnitude < 0.01f) return;
             float angle = Vector3.SignedAngle(body.normalized, transform.forward, Vector3.up);
