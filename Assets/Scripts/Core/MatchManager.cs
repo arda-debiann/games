@@ -124,6 +124,9 @@ namespace Oyun
             // Öldürücü vuruşta kısacık donma: vuruş "oturur"
             if (attacker == player && victim.IsDead && roundActive) StartCoroutine(HitStop(0.09f));
             Sfx.Play(dmg >= 100f ? "crit" : "hit", victim.transform.position + Vector3.up, mine ? 0.9f : 0.45f);
+            // Elemente özel çarpma sesi (ateş cızırtısı, su sıçraması, kaya, rüzgar); aynı anda çok çalarsa Sfx kendisi sınırlar
+            string el = attacker.Element switch { Element.Fire => "fire_hit", Element.Water => "water_hit", Element.Earth => "rock_hit", _ => "wind_hit" };
+            Sfx.Play(el, victim.transform.position + Vector3.up, (mine ? 0.55f : 0.25f) * (dmg >= 100f ? 1.3f : 1f));
         }
 
         static string CastSound(Element e) => e switch
@@ -373,6 +376,7 @@ namespace Oyun
         {
             if (!roundActive) return;
             Sfx.Play("death", f.transform.position, 0.7f);
+            Sfx.Play(f.Element switch { Element.Fire => "fire_hit", Element.Water => "splash", Element.Earth => "rock_hit", _ => "wind_hit" }, f.transform.position, 0.8f);
             hud.ShowKill(f.LastAttacker, f, f.Team != player.Team);
             if (Alive(teamB) == 0) EndRound(true);
             else if (Alive(teamA) == 0) EndRound(false);

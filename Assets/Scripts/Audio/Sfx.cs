@@ -163,6 +163,8 @@ namespace Oyun
                 case "lose":        d = Arpeggio(new[] { 392f, 330f, 262f, 196f }, 0.2f, 0.4f); break;
                 case "wind_loop":   d = WindLoop(rnd, 6f); break;
                 // Oynanış güncellemesi sesleri
+                case "fire_hit":    d = Mix(Noise(rnd, 0.35f, 3500f, 0.06f, 0.7f, crackle: 0.9f), Thump(0.2f, 120f, 60f, 0.5f)); break;
+                case "water_hit":   d = Mix(Noise(rnd, 0.3f, 2200f, 0.03f, 0.6f), Bubbles(rnd, 0.3f, 5, 600f, 1500f, 0.35f)); break;
                 case "combo":       d = Mix(Arpeggio(new[] { 660f, 880f, 1320f }, 0.07f, 0.35f), Whoosh(rnd, 0.4f, 600f, 3000f, 0.4f)); break;
                 case "streak":      d = Mix(Arpeggio(new[] { 523f, 784f, 1046f, 1568f }, 0.08f, 0.4f), Boom(rnd, 0.5f, 0.35f)); break;
                 case "thunder":     d = Mix(Noise(rnd, 1.4f, 3000f, 0.25f, 0.9f, crackle: 0.8f), Boom(rnd, 1.6f, 0.9f)); break;

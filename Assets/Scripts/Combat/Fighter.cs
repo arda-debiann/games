@@ -272,7 +272,7 @@ namespace Oyun
             }
             if (showPopup)
             {
-                visual.FlashHit();
+                visual.FlashHit(dmg >= 120f);
                 DamagePopup.Spawn(transform.position + Vector3.up * 2.3f, dmg, ElementInfo.DamageMultiplier(sourceElement, Element) > 1f);
             }
             if (Health <= 0f) Die();

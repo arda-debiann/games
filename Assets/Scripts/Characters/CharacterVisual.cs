@@ -24,6 +24,8 @@ namespace Oyun
         float hitFlash, castPunch, runPhase;
         bool running, dead;
         float deadT;
+        ParticleSystem bodyAura;   // sürekli hafif element aurası + koşarken iz
+        float auraBoost;
 
         public static CharacterVisual Build(Fighter f)
         {
@@ -237,6 +239,88 @@ namespace Oyun
 
             renderers = model.GetComponentsInChildren<Renderer>();
             mpb = new MaterialPropertyBlock();
+            BuildBodyAura(f.Element);
+        }
+
+        /// <summary>Element aura renkleri: Ateş turuncu/kırmızı, Su mavi/turkuaz, Toprak kahve/altın, Hava beyaz/açık yeşil.</summary>
+        static void AuraColors(Element e, out Color a, out Color b)
+        {
+            switch (e)
+            {
+                case Element.Fire:  a = new Color(1.6f, 0.55f, 0.1f, 0.9f); b = new Color(1.3f, 0.15f, 0.05f, 0.8f); break;
+                case Element.Water: a = new Color(0.25f, 0.6f, 1.6f, 0.8f); b = new Color(0.2f, 1.3f, 1.2f, 0.7f); break;
+                case Element.Earth: a = new Color(0.55f, 0.38f, 0.2f, 0.85f); b = new Color(1.3f, 0.95f, 0.3f, 0.8f); break;
+                default:            a = new Color(1.4f, 1.5f, 1.5f, 0.55f); b = new Color(0.7f, 1.5f, 0.85f, 0.55f); break;
+            }
+        }
+
+        /// <summary>
+        /// Karakterin etrafında sürekli hafif aura. Koşarken mesafeye göre iz bırakır (ateş kıvılcımı, su damlası,
+        /// toprak tozu/taşçık, rüzgar çizgisi). Yetenek atınca kısa süre güçlenir. Düşük kalitede parçacık sayısı azalır.
+        /// </summary>
+        void BuildBodyAura(Element e)
+        {
+            var ps = new GameObject("BodyAura").AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.transform.SetParent(transform, false);
+            ps.transform.localPosition = new Vector3(0, 1f, 0);
+            var rend = ps.GetComponent<ParticleSystemRenderer>();
+            rend.sharedMaterial = VfxFactory.ParticleMaterial(e != Element.Earth);
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            AuraColors(e, out var ca, out var cb);
+            var m = ps.main;
+            m.loop = true;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            m.maxParticles = VfxFactory.Density < 1f ? 40 : 90;
+            m.startColor = new ParticleSystem.MinMaxGradient(ca, cb);
+            switch (e)
+            {
+                case Element.Fire:
+                    m.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 1f);
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f); m.gravityModifier = -0.5f; break;
+                case Element.Water:
+                    m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.8f);
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.13f); m.gravityModifier = 0.6f; break;
+                case Element.Earth:
+                    m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.7f);
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.18f); m.gravityModifier = 0.9f; break;
+                default:
+                    m.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.6f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.5f);
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f); m.gravityModifier = -0.1f; break;
+            }
+            var em = ps.emission;
+            em.rateOverTime = VfxFactory.N(5f);
+            em.rateOverDistance = VfxFactory.N(e == Element.Air ? 4f : 3f);
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.55f; sh.radiusThickness = 0.3f;
+            if (e == Element.Air)
+            {
+                // Rüzgar: gövdenin etrafında dönen çizgiler
+                var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.Local;
+                vel.orbitalY = new ParticleSystem.MinMaxCurve(4f);
+                vel.x = new ParticleSystem.MinMaxCurve(0f); vel.y = new ParticleSystem.MinMaxCurve(0f); vel.z = new ParticleSystem.MinMaxCurve(0f);
+                rend.renderMode = ParticleSystemRenderMode.Stretch; rend.velocityScale = 0.15f; rend.lengthScale = 2f;
+            }
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                      new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.2f), new GradientAlphaKey(0, 1) });
+            col.color = g;
+            var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 1, 1, 0.2f));
+            ps.Play();
+            bodyAura = ps;
+        }
+
+        void TickAura(float dt)
+        {
+            if (bodyAura == null) return;
+            bool show = !dead;
+            if (bodyAura.isEmitting != show) { if (show) bodyAura.Play(); else bodyAura.Stop(true, ParticleSystemStopBehavior.StopEmitting); }
+            if (auraBoost > 0f)
+            {
+                auraBoost -= dt;
+                var em = bodyAura.emission;
+                em.rateOverTime = auraBoost > 0f ? VfxFactory.N(45f) : VfxFactory.N(5f);
+            }
         }
 
         static GameObject Prim(PrimitiveType t, Transform parent, Vector3 localPos, Vector3 scale)
@@ -308,21 +392,32 @@ namespace Oyun
         public void PlayCast(SkillDef s = null)
         {
             castPunch = 1f;
+            auraBoost = s != null && s.IsUltimate ? 1.2f : 0.5f;
             if (animator == null) return;
             if (s != null && s.Kind == SkillKind.Dash && Has("Roll")) { animator.SetTrigger("Roll"); return; }
             if (Has("Cast") && s != null)
-            {
-                int variant = s.Kind switch
-                {
-                    SkillKind.Projectile => 0,
-                    SkillKind.MultiShot or SkillKind.Cone => 1,
-                    SkillKind.SelfBurst or SkillKind.Wall or SkillKind.Leap => 2,
-                    SkillKind.TargetArea => s.IsUltimate ? 3 : 2,
-                    _ => 3,
-                };
-                animator.SetInteger("Cast", variant);
-            }
+                animator.SetInteger("Cast", CastVariant(s, fighter != null ? fighter.Element : Element.Fire));
             animator.SetTrigger("Attack");
+        }
+
+        /// <summary>
+        /// Yeteneğe özel animasyon: 0 tek el atış, 1 iki el ileri (Ateş Topu yelpazesi, Dev Dalga), 2 yere alan büyüsü,
+        /// 3 elleri gökyüzüne (Meteor), 4 kollar açılır (Alev Halkası, Kasırga), 5 yere tepme (Deprem, Yerin Uyanışı), 6 kendine büyü (kalkan/şifa).
+        /// </summary>
+        public static int CastVariant(SkillDef s, Element e)
+        {
+            if (s.IsUltimate)
+                return e switch { Element.Fire => 3, Element.Water => 1, Element.Earth => 5, _ => 4 };
+            return s.Kind switch
+            {
+                SkillKind.Projectile => 0,
+                SkillKind.MultiShot or SkillKind.Cone => 1,
+                SkillKind.SelfBurst => e == Element.Earth ? 5 : 4,
+                SkillKind.Wall => e == Element.Earth ? 5 : 2,
+                SkillKind.Leap => 2,
+                SkillKind.TargetArea => e == Element.Fire ? 3 : 2,
+                _ => 6,
+            };
         }
 
         /// <summary>Maç sonu: kazanınca zafer, kaybedince yenilgi animasyonu (yoksa büyü pozu / hiçbir şey).</summary>
@@ -341,10 +436,12 @@ namespace Oyun
             else if (Has("Defeat")) animator.SetTrigger("Defeat");
         }
 
-        public void FlashHit()
+        public void FlashHit(bool heavy = false)
         {
-            hitFlash = 1f;
-            if (animator != null) animator.SetTrigger("Hit");
+            hitFlash = heavy ? 1.4f : 1f;
+            if (animator == null) { castPunch = heavy ? -1.5f : -0.6f; return; } // basit modelde geriye sarsılma
+            if (heavy && Has("HitHeavy")) animator.SetTrigger("HitHeavy");
+            else animator.SetTrigger("Hit");
         }
         public void SetShield(bool on) { if (shield != null) shield.gameObject.SetActive(on); }
 
@@ -371,6 +468,18 @@ namespace Oyun
 
         public void SetDead(bool d)
         {
+            if (fighter != null && d != dead)
+            {
+                Vector3 p = transform.position;
+                if (d)
+                {
+                    // Elemente göre ölüm efekti: ateş kıvılcım patlaması, su sıçraması, toprak parçalanması, rüzgarla dağılma
+                    VfxFactory.Burst(fighter.Element, p + Vector3.up * 1f, 2f, big: true);
+                    VfxFactory.GroundMark(fighter.Element, p, 1.3f);
+                }
+                else
+                    VfxFactory.Pillar(fighter.Element, p, 0.9f, 0.5f); // element enerjisiyle yeniden doğma
+            }
             dead = d;
             if (animator != null) animator.SetBool("Dead", d);
             deadT = 0f;
@@ -382,6 +491,7 @@ namespace Oyun
         {
             if (model == null) return;
             float dt = Time.deltaTime;
+            TickAura(dt);
 
             // Rakibin kafasındaki can barı: kameraya dönük
             if (hpBar != null && fighter != null)
