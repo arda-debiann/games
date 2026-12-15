@@ -51,7 +51,9 @@ namespace Oyun
         }
 
         /// <summary>Kayıtlı kalite; kayıt yoksa ekran kartına göre tahmin (paylaşımlı belleği olan dahili kartlar düşük başlar).</summary>
-        public static bool SavedHigh => PlayerPrefs.GetInt("oyun_quality_high", GuessHigh() ? 1 : 0) == 1;
+        public static bool SavedHigh => PlayerPrefs.HasKey("oyun_quality_user")
+            ? PlayerPrefs.GetInt("oyun_quality_high", 1) == 1
+            : GuessHigh();
 
         static bool GuessHigh()
         {
@@ -83,13 +85,13 @@ namespace Oyun
         public void Toggle()
         {
             PlayerPrefs.SetInt("oyun_quality_user", 1); // kullanıcı seçti, otomatik değiştirme
+            PlayerPrefs.SetInt("oyun_quality_high", High ? 0 : 1);
             Apply(!High);
         }
 
         public void Apply(bool high)
         {
-            High = high;
-            PlayerPrefs.SetInt("oyun_quality_high", high ? 1 : 0);
+            High = high; // kaydetme sadece kullanıcı seçince (Toggle)
             VfxFactory.Density = high ? 1f : 0.5f;
             GrassField.Density = high ? 1f : 0.4f;
 
