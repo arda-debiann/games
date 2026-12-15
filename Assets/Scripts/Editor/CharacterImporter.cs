@@ -21,7 +21,7 @@ namespace Oyun.EditorTools
     /// Araç: modelleri Humanoid yapar, animasyonları isimlerinden tanır (idle, run, jump, attack/punch/spell, hit, death),
     /// bir Animator Controller kurar ve Assets/Resources/Oyun/Characters/ altına prefab kaydeder. Oyun bunları otomatik kullanır.
     /// </summary>
-    static class CharacterImporter
+    public static class CharacterImporter
     {
         const string ModelDir = "Assets/ThirdParty/Characters";
         const string AnimDir = "Assets/ThirdParty/Animations";
@@ -87,10 +87,16 @@ namespace Oyun.EditorTools
 
             // Döngü olması gereken klipler
             var clips = mi.clipAnimations.Length > 0 ? mi.clipAnimations : mi.defaultClipAnimations;
+            // Mixamo klipleri "mixamo.com" adıyla gelir: dosya adındaki animasyon adını ver ("X Bot@Running.fbx" → "Running")
+            string file = Path.GetFileNameWithoutExtension(path);
+            string fromFile = file.Contains("@") ? file.Substring(file.IndexOf('@') + 1) : file;
+            foreach (var c in clips)
+                if (c.name == "mixamo.com" || c.name.StartsWith("Take 0") || c.name == "Armature|mixamo.com|Layer0")
+                    c.name = fromFile;
             foreach (var c in clips)
             {
                 string n = c.name.ToLowerInvariant();
-                bool loop = Is(n, "idle", "run", "walk", "jog", "sprint", "strafe");
+                bool loop = Is(n, "idle", "run", "walk", "jog", "sprint", "strafe", "flying", "fly_", "hover");
                 c.loopTime = loop;
                 c.lockRootPositionXZ = true; c.lockRootHeightY = true; c.lockRootRotation = true;
                 c.keepOriginalPositionY = true; c.keepOriginalOrientation = true;
@@ -121,65 +127,112 @@ namespace Oyun.EditorTools
             AssetDatabase.DeleteAsset(path);
             var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
             ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("MoveX", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
             ctrl.AddParameter("Grounded", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Flying", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Cast", AnimatorControllerParameterType.Int);
             ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+            ctrl.AddParameter("Roll", AnimatorControllerParameterType.Trigger);
             ctrl.AddParameter("Hit", AnimatorControllerParameterType.Trigger);
             ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
             var ps = ctrl.parameters;
             foreach (var prm in ps) if (prm.name == "Grounded") prm.defaultBool = true;
             ctrl.parameters = ps;
 
+            string[] noWeapons = { "sword", "gun", "pistol", "rifle", "crouch" };
             var idle = Pick(clips, new[] { "idle_loop", "idle" }, new[] { "crouch", "sword", "gun", "pistol", "sit", "talk" });
-            var walk = Pick(clips, new[] { "walk" }, new[] { "back", "left", "right", "crouch", "gun" });
-            var run = Pick(clips, new[] { "run", "jog", "sprint" }, new[] { "back", "left", "right", "gun", "pistol" });
-            var jump = Pick(clips, new[] { "jump_idle", "jump", "fall" }, new[] { "land", "start" });
-            var attack = Pick(clips, new[] { "spell", "cast", "magic", "punch", "attack", "throw" }, new[] { "sword", "gun", "kick" });
-            var hit = Pick(clips, new[] { "hitreact", "hit", "recieve", "receive", "damage" });
-            var death = Pick(clips, new[] { "death", "die", "dead" });
-            Debug.Log($"[OYUN] Animasyonlar → idle:{N(idle)} walk:{N(walk)} run:{N(run)} jump:{N(jump)} attack:{N(attack)} hit:{N(hit)} death:{N(death)}");
+            var run = Pick(clips, new[] { "running", "run", "jog_fwd", "jog", "sprint" }, new[] { "back", "bwd", "left", "right", "gun", "pistol", "strafe" });
+            var back = Pick(clips, new[] { "jog_bwd", "run_back", "running backward", "walk_bwd", "backward" }, noWeapons);
+            var left = Pick(clips, new[] { "left strafe", "strafe_left", "strafe left", "jog_left", "left" }, noWeapons.Concat(new[] { "turn", "hand", "1h" }).ToArray());
+            var right = Pick(clips, new[] { "right strafe", "strafe_right", "strafe right", "jog_right", "right" }, noWeapons.Concat(new[] { "turn", "hand", "1h" }).ToArray());
+            var jump = Pick(clips, new[] { "jump_loop", "jump_idle", "jump", "fall" }, new[] { "land", "start" });
+            var fly = Pick(clips, new[] { "flying", "fly", "hover", "float" });
+            var roll = Pick(clips, new[] { "stand to roll", "roll", "dodge" });
+            var hit = Pick(clips, new[] { "hit reaction", "hitreact", "hit_head", "hit", "receive", "damage" });
+            var death = Pick(clips, new[] { "dying", "death", "die" });
+            // Dört büyü animasyonu (yetenek türüne göre seçilir)
+            var cast0 = Pick(clips, new[] { "1h magic attack", "spell_simple_shoot", "spell", "cast", "magic", "punch", "attack" }, noWeapons);
+            var cast1 = Pick(clips, new[] { "2h magic attack" }, new[] { "area" }) ?? cast0;
+            var cast2 = Pick(clips, new[] { "magic area attack", "area" }) ?? cast1;
+            var cast3 = Pick(clips, new[] { "cast spell", "spell_simple_enter", "spell" }, new[] { "shoot" }) ?? cast2;
+            Debug.Log($"[OYUN] Animasyonlar → idle:{N(idle)} run:{N(run)} back:{N(back)} left:{N(left)} right:{N(right)} jump:{N(jump)} fly:{N(fly)} roll:{N(roll)} " +
+                      $"cast:{N(cast0)}/{N(cast1)}/{N(cast2)}/{N(cast3)} hit:{N(hit)} death:{N(death)}");
 
             var sm = ctrl.layers[0].stateMachine;
 
-            // Yürüme/koşma karışımı
+            // Hareket: 2B yön karışımı (ileri koşu, yana kayma, geri). MoveX/MoveZ karakterin kendi yönüne göre.
             var loco = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
-            tree.blendParameter = "Speed";
-            tree.useAutomaticThresholds = false;
-            if (idle != null) tree.AddChild(idle, 0f);
-            if (walk != null) tree.AddChild(walk, 0.45f);
-            if (run != null) tree.AddChild(run, 1f);
+            tree.blendType = BlendTreeType.SimpleDirectional2D;
+            tree.blendParameter = "MoveX";
+            tree.blendParameterY = "MoveZ";
+            if (idle != null) tree.AddChild(idle, Vector2.zero);
+            if (run != null) tree.AddChild(run, new Vector2(0, 1));
+            if (left != null) tree.AddChild(left, new Vector2(-1, 0));
+            if (right != null) tree.AddChild(right, new Vector2(1, 0));
+            if (back != null) tree.AddChild(back, new Vector2(0, -1));
+            else if (run != null)
+            {
+                // Geri koşu yoksa ileri koşuyu tersten oynat
+                tree.AddChild(run, new Vector2(0, -1));
+                var ch = tree.children; ch[ch.Length - 1].timeScale = -1f; tree.children = ch;
+            }
             sm.defaultState = loco;
 
             if (jump != null)
             {
                 var j = sm.AddState("Jump"); j.motion = jump;
                 var t = loco.AddTransition(j); t.AddCondition(AnimatorConditionMode.IfNot, 0, "Grounded"); t.duration = 0.1f; t.hasExitTime = false;
-                var back = j.AddTransition(loco); back.AddCondition(AnimatorConditionMode.If, 0, "Grounded"); back.duration = 0.15f; back.hasExitTime = false;
+                var b = j.AddTransition(loco); b.AddCondition(AnimatorConditionMode.If, 0, "Grounded"); b.duration = 0.15f; b.hasExitTime = false;
+            }
+            if (fly != null)
+            {
+                var f = sm.AddState("Fly"); f.motion = fly;
+                var t = sm.AddAnyStateTransition(f); t.AddCondition(AnimatorConditionMode.If, 0, "Flying"); t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
+                t.duration = 0.2f; t.canTransitionToSelf = false;
+                var b = f.AddTransition(loco); b.AddCondition(AnimatorConditionMode.IfNot, 0, "Flying"); b.duration = 0.2f; b.hasExitTime = false;
+            }
+            if (roll != null)
+            {
+                var r = sm.AddState("Roll"); r.motion = roll; r.speed = 1.8f;
+                var t = sm.AddAnyStateTransition(r); t.AddCondition(AnimatorConditionMode.If, 0, "Roll"); t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
+                t.duration = 0.05f;
+                var b = r.AddTransition(loco); b.hasExitTime = true; b.exitTime = 0.75f; b.duration = 0.15f;
             }
 
-            // Saldırı ve vurulma: üst gövde katmanı yerine basitçe tüm vücut, kısa
-            if (attack != null)
+            // Büyüler: Attack tetiklenince Cast sayısına göre biri oynar
+            var casts = new[] { cast0, cast1, cast2, cast3 };
+            for (int i = 0; i < casts.Length; i++)
             {
-                var a = sm.AddState("Attack"); a.motion = attack; a.speed = 1.6f;
-                var t = sm.AddAnyStateTransition(a); t.AddCondition(AnimatorConditionMode.If, 0, "Attack"); t.duration = 0.05f; t.canTransitionToSelf = true;
+                if (casts[i] == null) continue;
+                var a = sm.AddState("Cast" + i); a.motion = casts[i]; a.speed = i == 0 ? 1.8f : 1.4f;
+                var t = sm.AddAnyStateTransition(a);
+                t.AddCondition(AnimatorConditionMode.If, 0, "Attack");
+                t.AddCondition(AnimatorConditionMode.Equals, i, "Cast");
                 t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-                var back = a.AddTransition(loco); back.hasExitTime = true; back.exitTime = 0.7f; back.duration = 0.15f;
+                t.duration = 0.05f; t.canTransitionToSelf = true;
+                var b = a.AddTransition(loco); b.hasExitTime = true; b.exitTime = i == 0 ? 0.55f : 0.7f; b.duration = 0.15f;
             }
             if (hit != null)
             {
-                var h = sm.AddState("Hit"); h.motion = hit; h.speed = 1.5f;
+                var h = sm.AddState("Hit"); h.motion = hit; h.speed = 1.6f;
                 var t = sm.AddAnyStateTransition(h); t.AddCondition(AnimatorConditionMode.If, 0, "Hit"); t.duration = 0.05f;
                 t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-                var back = h.AddTransition(loco); back.hasExitTime = true; back.exitTime = 0.8f; back.duration = 0.15f;
+                t.AddCondition(AnimatorConditionMode.IfNot, 0, "Flying");
+                var b = h.AddTransition(loco); b.hasExitTime = true; b.exitTime = 0.6f; b.duration = 0.15f;
             }
             if (death != null)
             {
                 var d = sm.AddState("Death"); d.motion = death;
                 var t = sm.AddAnyStateTransition(d); t.AddCondition(AnimatorConditionMode.If, 0, "Dead"); t.duration = 0.1f; t.canTransitionToSelf = false;
-                var back = d.AddTransition(loco); back.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead"); back.duration = 0.1f; back.hasExitTime = false;
+                var b = d.AddTransition(loco); b.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead"); b.duration = 0.1f; b.hasExitTime = false;
             }
             EditorUtility.SetDirty(ctrl);
             return ctrl;
         }
+
+        /// <summary>Unity açılmadan çalıştırmak için: Unity.exe -batchmode -quit -projectPath ... -executeMethod Oyun.EditorTools.CharacterImporter.Batch</summary>
+        public static void Batch() => Run();
 
         static string N(Object o) => o != null ? o.name : "-";
 

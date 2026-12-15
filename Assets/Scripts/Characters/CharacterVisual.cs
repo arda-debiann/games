@@ -252,6 +252,20 @@ namespace Oyun
             ps.Play();
         }
 
+        System.Collections.Generic.HashSet<string> animParams;
+
+        /// <summary>Animator'de bu parametre var mı? (Eski controller'da yeni parametreler yoksa uyarı basmasın.)</summary>
+        bool Has(string p)
+        {
+            if (animator == null || animator.runtimeAnimatorController == null) return false;
+            if (animParams == null)
+            {
+                animParams = new System.Collections.Generic.HashSet<string>();
+                foreach (var prm in animator.parameters) animParams.Add(prm.name);
+            }
+            return animParams.Contains(p);
+        }
+
         public void SetMotion(float amount01, bool isGrounded, Vector3 localDir)
         {
             running = amount01 > 0.1f;
@@ -260,14 +274,36 @@ namespace Oyun
             if (animator != null)
             {
                 animator.SetFloat("Speed", amount01, 0.1f, Time.deltaTime);
-                animator.SetBool("Grounded", isGrounded);
+                animator.SetBool("Grounded", isGrounded || (fighter != null && fighter.IsHovering));
+                // Yön: ileri koşu, yana kayma (strafe), geri
+                if (Has("MoveX")) animator.SetFloat("MoveX", localDir.x, 0.12f, Time.deltaTime);
+                if (Has("MoveZ")) animator.SetFloat("MoveZ", localDir.z, 0.12f, Time.deltaTime);
+                if (Has("Flying")) animator.SetBool("Flying", fighter != null && fighter.IsHovering);
             }
         }
 
-        public void PlayCast()
+        /// <summary>
+        /// Yeteneğe göre farklı animasyon: 0 tek el büyü (temel), 1 iki el büyü, 2 alan büyüsü (yere vurma),
+        /// 3 büyü toplama (iyileşme, kalkan, ulti), atılmada yuvarlanma.
+        /// </summary>
+        public void PlayCast(SkillDef s = null)
         {
             castPunch = 1f;
-            if (animator != null) animator.SetTrigger("Attack");
+            if (animator == null) return;
+            if (s != null && s.Kind == SkillKind.Dash && Has("Roll")) { animator.SetTrigger("Roll"); return; }
+            if (Has("Cast") && s != null)
+            {
+                int variant = s.Kind switch
+                {
+                    SkillKind.Projectile => 0,
+                    SkillKind.MultiShot or SkillKind.Cone => 1,
+                    SkillKind.SelfBurst or SkillKind.Wall or SkillKind.Leap => 2,
+                    SkillKind.TargetArea => s.IsUltimate ? 3 : 2,
+                    _ => 3,
+                };
+                animator.SetInteger("Cast", variant);
+            }
+            animator.SetTrigger("Attack");
         }
 
         public void FlashHit()

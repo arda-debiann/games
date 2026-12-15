@@ -126,7 +126,7 @@ namespace Oyun
 
             cooldowns[index] = Skills[index].Cooldown;
             SkillExecutor.Execute(this, Skills[index], FindNearestEnemy());
-            visual.PlayCast();
+            visual.PlayCast(Skills[index]);
             SkillUsed?.Invoke(this, index);
             AnySkillUsed?.Invoke(this, index);
             return true;
