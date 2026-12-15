@@ -10,7 +10,7 @@ namespace Oyun
         public VirtualJoystick Joystick { get; private set; }
         public LookArea Look { get; private set; }
         public SkillButton JumpButton { get; private set; }
-        public readonly SkillButton[] SkillButtons = new SkillButton[3];
+        public readonly SkillButton[] SkillButtons = new SkillButton[CharacterRoster.SkillCount];
 
         RectTransform crosshair;
         Image[] crossLines = new Image[4];
@@ -198,9 +198,10 @@ namespace Oyun
 
         void BuildSkillButtons()
         {
-            Vector2[] pos = { new Vector2(-230, 250), new Vector2(-450, 170), new Vector2(-290, 470) };
-            float[] size = { 230, 160, 170 };
-            for (int i = 0; i < 3; i++)
+            // 0 temel (büyük), 1-2 özel, 3 kaçış, 4 ulti
+            Vector2[] pos = { new Vector2(-230, 240), new Vector2(-460, 130), new Vector2(-480, 320), new Vector2(-390, 500), new Vector2(-200, 480) };
+            float[] size = { 220, 150, 150, 125, 170 };
+            for (int i = 0; i < SkillButtons.Length; i++)
             {
                 var icon = Ui.Image("Skill" + (i + 1), battleRoot, new Vector2(1, 0), pos[i], Vector2.one * size[i], Color.white, Ui.Circle);
                 var ring = Ui.Image("Ring", icon.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * (size[i] + 12), new Color(1, 1, 1, 0.35f), Ui.Circle);
@@ -222,7 +223,7 @@ namespace Oyun
             }
 
             // Zıplama düğmesi
-            var j = Ui.Image("Jump", battleRoot, new Vector2(1, 0), new Vector2(-470, 380), Vector2.one * 120, new Color(1, 1, 1, 0.55f), Ui.Circle);
+            var j = Ui.Image("Jump", battleRoot, new Vector2(1, 0), new Vector2(-650, 210), Vector2.one * 115, new Color(1, 1, 1, 0.55f), Ui.Circle);
             Ui.Text("Label", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 120), "▲", 56);
             var jcd = Ui.Image("Cooldown", j.transform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 120, new Color(0, 0, 0, 0), Ui.Circle);
             jcd.type = Image.Type.Filled; jcd.raycastTarget = false;
@@ -265,7 +266,7 @@ namespace Oyun
                 string list = "";
                 foreach (var s in skills) list += "• " + s.Name + "\n";
                 list += "\nGüçlü: " + ElementInfo.ElementName(ElementInfo.Beats(e));
-                Ui.Text("Skills", t, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(360, 220), list, 30);
+                Ui.Text("Skills", t, new Vector2(0.5f, 0), new Vector2(0, 165), new Vector2(370, 300), list, 27);
             }
         }
 
@@ -310,9 +311,9 @@ namespace Oyun
                 : $"RAKİP TAKIM ({enemies.Count} kişi)";
             BuildTeamDots(allies.Count, enemies.Count);
             combo = 0; comboTimer = 0f; comboText.text = ""; killText.text = "";
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < SkillButtons.Length; i++)
             {
-                SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, i == 2 ? 0.0f : 0.25f);
+                SkillButtons[i].Icon.color = Color.Lerp(ElementInfo.MainColor(player.Element), Color.white, player.Skills[i].IsUltimate ? 0.0f : i == 3 ? 0.55f : 0.25f);
                 SkillButtons[i].Label.text = player.Skills[i].Name;
             }
         }
@@ -344,7 +345,7 @@ namespace Oyun
             for (int i = 0; i < enemyDots.Count && i < enemies.Count; i++) enemyDots[i].color = enemies[i].IsDead ? new Color(0.3f, 0.3f, 0.3f, 0.6f) : new Color(1f, 0.3f, 0.25f);
             timerText.text = Mathf.CeilToInt(Mathf.Max(0, timeLeft)).ToString();
             scoreText.text = $"{playerWins} - {enemyWins}";
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < SkillButtons.Length; i++)
                 SkillButtons[i].SetCooldown(player.CooldownFraction(i), player.CooldownRemaining(i));
         }
 

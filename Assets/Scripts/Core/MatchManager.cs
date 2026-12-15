@@ -85,7 +85,7 @@ namespace Oyun
             playerController.Look = hud.Look;
             playerController.Camera = tpCamera;
             player.SkillUsed += (f, i) => hud.KickCrosshair(i == 0 ? 10f : 22f);
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < hud.SkillButtons.Length; i++)
             {
                 int idx = i;
                 hud.SkillButtons[i].Pressed = () => player.TryUseSkill(idx);

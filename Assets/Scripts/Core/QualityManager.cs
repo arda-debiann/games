@@ -34,6 +34,13 @@ namespace Oyun
             var color = profile.Add<ColorAdjustments>(true);
             color.saturation.Override(12f);
             color.contrast.Override(8f);
+            color.postExposure.Override(0.15f);
+            // Sıcak güneş, serin gölgeler (sinematik renk)
+            var smh = profile.Add<ShadowsMidtonesHighlights>(true);
+            smh.shadows.Override(new Vector4(0.92f, 0.97f, 1.08f, 0f));
+            smh.highlights.Override(new Vector4(1.06f, 1.02f, 0.94f, 0f));
+            var wb = profile.Add<WhiteBalance>(true);
+            wb.temperature.Override(6f);
             var vig = profile.Add<Vignette>(true);
             vig.intensity.Override(0.25f);
             qm.volume.profile = profile;
@@ -51,6 +58,7 @@ namespace Oyun
             High = high;
             PlayerPrefs.SetInt("oyun_quality_high", high ? 1 : 0);
             VfxFactory.Density = high ? 1f : 0.5f;
+            GrassField.Density = high ? 1f : 0.4f;
 
             var camData = cam != null ? cam.GetUniversalAdditionalCameraData() : null;
             if (camData != null)
@@ -62,7 +70,10 @@ namespace Oyun
             if (volume != null) volume.enabled = high;
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
                 urp.renderScale = high ? 1f : 0.75f;
+                urp.shadowDistance = high ? 70f : 35f;   // yakın gölgeler net olsun
+            }
         }
     }
 }

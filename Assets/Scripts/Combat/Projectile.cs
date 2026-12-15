@@ -89,7 +89,7 @@ namespace Oyun
         {
             VfxFactory.Burst(owner.Element, at, skill.Radius * 2f, big: false);
             // Ateş topu yere yakın patlarsa yerde kısa süre yanan iz bırakır
-            if (owner.Element == Element.Fire && at.y - SkillExecutor.GroundHeight(at) < 1.2f)
+            if (owner.Element == Element.Fire && skill.Kind == SkillKind.Projectile && at.y - SkillExecutor.GroundHeight(at) < 1.2f)
                 GroundHazards.FireZone(owner, at, 0.9f, 1.6f, 4f);
             if (vfx != null) VfxFactory.DetachAndFade(vfx.gameObject);
             Destroy(gameObject);

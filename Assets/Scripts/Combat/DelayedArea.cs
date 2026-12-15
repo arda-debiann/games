@@ -43,6 +43,8 @@ namespace Oyun
             }
             else
             {
+                if (caster.Element == Element.Water) VfxFactory.Pillar(caster.Element, pos, s.Radius, 1.2f);   // yerden fışkıran su sütunu
+                if (caster.Element == Element.Earth) GroundHazards.SpikeRing(pos, s.Radius, 2f);               // dev sivri kayalar
                 VfxFactory.Burst(caster.Element, pos + Vector3.up * 0.2f, s.Radius, big: true);
                 CameraShake.Shake(0.45f, 0.4f);
                 SkillExecutor.HitArea(caster, s, pos, s.Radius, pos);

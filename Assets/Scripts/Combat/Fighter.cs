@@ -45,7 +45,7 @@ namespace Oyun
         public static event Action<Fighter, int> AnySkillUsed;
 
         CharacterController controller;
-        readonly float[] cooldowns = new float[3];
+        float[] cooldowns = new float[CharacterRoster.SkillCount];
         Vector3 externalVelocity;   // itme / çekme / atılma
         float verticalVelocity;
         float slowTimer, slowFactor = 1f;
@@ -53,6 +53,8 @@ namespace Oyun
         float burnTimer, burnDps; Fighter burnSource;
         float shieldTimer, shieldFactor = 1f;
         float dashTimer;
+        float hoverTimer, hoverHeight;
+        public bool IsHovering => hoverTimer > 0f;
         Vector3 moveInput;
         CharacterVisual visual;
 
@@ -61,6 +63,7 @@ namespace Oyun
             Element = element;
             Team = team;
             Skills = CharacterRoster.SkillsFor(element);
+            cooldowns = new float[Skills.Length];
             Health = MaxHealth;
             controller = GetComponent<CharacterController>();
             controller.height = 2f;
@@ -86,7 +89,7 @@ namespace Oyun
             externalVelocity = Vector3.zero;
             verticalVelocity = 0f;
             AimPoint = position + facing * 10f + Vector3.up;
-            slowTimer = stunTimer = burnTimer = shieldTimer = dashTimer = 0f;
+            slowTimer = stunTimer = burnTimer = shieldTimer = dashTimer = hoverTimer = 0f;
             visual.SetShield(false);
             visual.SetDead(false);
         }
@@ -163,7 +166,14 @@ namespace Oyun
             externalVelocity = Vector3.Lerp(externalVelocity, Vector3.zero, decay * dt);
             dashTimer -= dt;
 
-            if (controller.isGrounded && verticalVelocity < 0f) verticalVelocity = -1f;
+            if (hoverTimer > 0f)
+            {
+                // Süzülme: zeminden belli yükseklikte yavaşça dalgalanarak kal
+                hoverTimer -= dt;
+                float target = SkillExecutor.GroundHeight(transform.position) + hoverHeight + Mathf.Sin(Time.time * 2.5f) * 0.25f;
+                verticalVelocity = Mathf.Clamp((target - transform.position.y) * 4f, -6f, 9f);
+            }
+            else if (controller.isGrounded && verticalVelocity < 0f) verticalVelocity = -1f;
             else verticalVelocity -= 22f * dt;
             velocity.y = verticalVelocity;
             controller.Move(velocity * dt);
@@ -253,6 +263,12 @@ namespace Oyun
                 case StatusKind.Pull:
                     Push((from - transform.position), power);
                     break;
+                case StatusKind.Knockup:
+                    hoverTimer = 0f;                 // havada süzülen de düşer
+                    verticalVelocity = power;
+                    stunTimer = Mathf.Max(stunTimer, 0.6f);
+                    visual.SetStunned(true);
+                    break;
             }
         }
 
@@ -268,6 +284,25 @@ namespace Oyun
             shieldTimer = duration;
             shieldFactor = factor;
             visual.SetShield(true);
+        }
+
+        /// <summary>Havaya yüksel ve 'duration' saniye boyunca 'height' metre yükseklikte süzül.</summary>
+        public void StartHover(float duration, float height)
+        {
+            hoverTimer = duration;
+            hoverHeight = height;
+        }
+
+        /// <summary>Hedef noktaya kavisli zıplama. 'time' saniye sonra iner.</summary>
+        public void StartLeap(Vector3 target, float time)
+        {
+            hoverTimer = 0f;
+            Vector3 flat = target - transform.position; flat.y = 0;
+            externalVelocity = flat / time;
+            dashTimer = time;
+            float dy = target.y - transform.position.y;
+            verticalVelocity = 22f * time * 0.5f + dy / time;
+            if (flat.sqrMagnitude > 0.01f) { Facing = flat.normalized; transform.rotation = Quaternion.LookRotation(Facing); }
         }
 
         public void StartDash(float speed, float duration)

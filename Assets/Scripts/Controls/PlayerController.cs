@@ -49,7 +49,7 @@ namespace Oyun
             Fighter.SetMoveInput(InputEnabled ? fwd * input.y + right * input.x : Vector3.zero);
 
             if (!InputEnabled) return;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < Fighter.Skills.Length; i++)
                 if (SkillPressed(i)) Fighter.TryUseSkill(i);
             if (JumpPressed()) Fighter.Jump();
             HandleCursor();
@@ -114,19 +114,24 @@ namespace Oyun
                 _ => false,
             };
             if (k == null) return mouse;
+            // 1/Sol tık: temel, 2/E/Sağ tık: özel 1, 3/R: özel 2, 4/Shift: kaçış, 5/Q: ulti
             return mouse || i switch
             {
                 0 => k.jKey.isPressed || k.digit1Key.wasPressedThisFrame,
-                1 => k.kKey.wasPressedThisFrame || k.digit2Key.wasPressedThisFrame || k.eKey.wasPressedThisFrame,
-                _ => k.lKey.wasPressedThisFrame || k.digit3Key.wasPressedThisFrame || k.qKey.wasPressedThisFrame,
+                1 => k.digit2Key.wasPressedThisFrame || k.eKey.wasPressedThisFrame,
+                2 => k.digit3Key.wasPressedThisFrame || k.rKey.wasPressedThisFrame,
+                3 => k.digit4Key.wasPressedThisFrame || k.leftShiftKey.wasPressedThisFrame,
+                _ => k.digit5Key.wasPressedThisFrame || k.qKey.wasPressedThisFrame,
             };
 #elif ENABLE_LEGACY_INPUT_MANAGER
             bool mouse = CursorLocked && i switch { 0 => Input.GetMouseButton(0), 1 => Input.GetMouseButtonDown(1), _ => false };
             return mouse || i switch
             {
                 0 => Input.GetKey(KeyCode.J) || Input.GetKeyDown(KeyCode.Alpha1),
-                1 => Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.E),
-                _ => Input.GetKeyDown(KeyCode.L) || Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Q),
+                1 => Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.E),
+                2 => Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.R),
+                3 => Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.LeftShift),
+                _ => Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Q),
             };
 #else
             return false;

@@ -302,6 +302,26 @@ namespace Oyun
             return ps.gameObject;
         }
 
+        /// <summary>Yerden yukarı fışkıran sütun (Su Sütunu). Hazır efekt varsa {Element}_Pillar prefabı.</summary>
+        public static void Pillar(Element e, Vector3 pos, float radius, float duration)
+        {
+            if (SpawnPrefab(e + "_Pillar", pos, Quaternion.identity, null, duration + 1f, radius) != null) return;
+            var ps = Make("Pillar", pos, null, additive: e != Element.Earth);
+            var m = ps.main;
+            m.loop = false; m.duration = duration * 0.6f;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(9f, 15f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.4f, 1.0f);
+            m.startColor = ElementInfo.GlowColor(e) * 0.8f;
+            m.gravityModifier = 1.2f;
+            var em = ps.emission; em.rateOverTime = N(220f);
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = radius * 0.55f; sh.rotation = new Vector3(-90, 0, 0);
+            ColorOverLife(ps, Color.white, new Color(1, 1, 1, 0f));
+            ps.Play();
+            Object.Destroy(ps.gameObject, duration + 1.5f);
+            FlashLight(e, pos + Vector3.up * 2f, radius * 3f, 0.5f);
+        }
+
         /// <summary>Su dalgası: önüne doğru yayılan koni.</summary>
         public static void Wave(Element e, Vector3 pos, Vector3 dir, float length)
         {

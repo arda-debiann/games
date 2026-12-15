@@ -9,9 +9,13 @@ namespace Oyun
         Heal,        // can yenileme
         Shield,      // hasar azaltma
         Dash,        // hızlı atılma
+        MultiShot,   // yelpaze şeklinde birden çok mermi (Ateş Hançerleri)
+        Wall,        // nişan alınan yere yerden duvar çıkar (mermileri keser)
+        Leap,        // hedefe zıplayıp yere çakılır (alan hasarı)
+        Hover,       // havaya yükselip bir süre süzülür
     }
 
-    public enum StatusKind { None, Burn, Slow, Stun, Knockback, Pull }
+    public enum StatusKind { None, Burn, Slow, Stun, Knockback, Pull, Knockup }
 
     /// <summary>Bir yeteneğin tüm ayarları. Dengeleme için değerleri CharacterRoster'dan değiştir.</summary>
     [System.Serializable]
@@ -29,5 +33,8 @@ namespace Oyun
         public float Power;           // itme gücü, yavaşlatma oranı vb.
         public StatusKind Status;
         public bool IsUltimate;
+        public int Count = 1;         // MultiShot: mermi sayısı
+        public float Spread = 0f;     // MultiShot: toplam yelpaze açısı (derece)
+        public string Description = ""; // karakter seçim ekranında kısa açıklama
     }
 }

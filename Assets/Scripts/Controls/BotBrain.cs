@@ -63,8 +63,8 @@ namespace Oyun
             if (thinkTimer > 0f) return;
             thinkTimer = Mathf.Lerp(0.6f, 0.15f, Difficulty) + Random.Range(0f, 0.2f);
 
-            // Önce ulti, sonra özel yetenek, sonra temel saldırı
-            for (int i = 2; i >= 0; i--)
+            // Önce ulti, sonra özel yetenekler, sonra temel saldırı
+            for (int i = Fighter.Skills.Length - 1; i >= 0; i--)
             {
                 if (!Fighter.IsReady(i)) continue;
                 var s = Fighter.Skills[i];
@@ -74,6 +74,10 @@ namespace Oyun
                     SkillKind.Shield => dist < 8f,
                     SkillKind.Dash => dist < 3f || dist > 11f,
                     SkillKind.Projectile => dist <= s.Range && !blocked,
+                    SkillKind.MultiShot => dist <= s.Range && !blocked,
+                    SkillKind.Wall => dist > 6f && dist < 14f && Fighter.Health < Fighter.MaxHealth * 0.75f && Random.value < 0.3f,
+                    SkillKind.Leap => dist > 5f && dist <= s.Range,
+                    SkillKind.Hover => dist > 6f && Random.value < 0.25f,
                     SkillKind.Cone => dist <= s.Range && !blocked,
                     _ => dist <= s.Range,
                 };
