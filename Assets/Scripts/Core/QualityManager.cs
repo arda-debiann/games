@@ -51,7 +51,10 @@ namespace Oyun
         }
 
         /// <summary>Kayıtlı kalite; kayıt yoksa ekran kartına göre tahmin (paylaşımlı belleği olan dahili kartlar düşük başlar).</summary>
-        public static bool SavedHigh => PlayerPrefs.HasKey("oyun_quality_user")
+        public static bool SavedHigh =>
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oyunHigh") >= 0 ? true :
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oyunLow") >= 0 ? false :
+            PlayerPrefs.HasKey("oyun_quality_user")
             ? PlayerPrefs.GetInt("oyun_quality_high", 1) == 1
             : GuessHigh();
 
@@ -103,6 +106,7 @@ namespace Oyun
                 camData.antialiasing = high ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
             }
             if (volume != null) volume.enabled = high;
+            Debug.Log($"[OYUN] Kalite: {(high ? "Yüksek" : "Düşük")} ({SystemInfo.graphicsDeviceName})");
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {

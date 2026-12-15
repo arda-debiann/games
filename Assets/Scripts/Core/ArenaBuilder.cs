@@ -460,18 +460,16 @@ namespace Oyun
             {
                 RenderSettings.skybox = sky;
                 RenderSettings.sun = sun;
-                // Ortam ışığını gökyüzünden al: gölgeler maviye, güneşli yerler sıcağa çalar (gerçekçi)
-                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
-                RenderSettings.ambientIntensity = volcano ? 0.8f : 1.0f;
-                DynamicGI.UpdateEnvironment();
             }
-            else
-            {
-                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = new Color(0.5f, 0.55f, 0.68f);
-                RenderSettings.ambientEquatorColor = new Color(0.4f, 0.38f, 0.36f);
-                RenderSettings.ambientGroundColor = new Color(0.16f, 0.14f, 0.13f);
-            }
+            // Ortam ışığı elle verilir: gökyüzünden hesaplama (Skybox + UpdateEnvironment) derlenmiş oyunda
+            // siyah çıkabiliyor ve zemin karanlık görünüyordu. Gökten mavi, ufuktan sıcak, yerden koyu ışık.
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientIntensity = 1f;
+            RenderSettings.ambientSkyColor = volcano ? new Color(0.42f, 0.26f, 0.22f) : new Color(0.62f, 0.7f, 0.86f);
+            RenderSettings.ambientEquatorColor = volcano ? new Color(0.5f, 0.27f, 0.16f) : new Color(0.58f, 0.56f, 0.5f);
+            RenderSettings.ambientGroundColor = volcano ? new Color(0.2f, 0.1f, 0.07f) : new Color(0.25f, 0.23f, 0.18f);
+            DynamicGI.UpdateEnvironment();
+            Debug.Log($"[OYUN] Işık: güneş={sun.intensity:0.00} renk={sun.color} gölge={sun.shadows} ortam={RenderSettings.ambientMode} sis={RenderSettings.fogDensity:0.0000} gökyüzü={(sky != null ? sky.shader.name : "yok")}");
 
             // Hava perspektifi: uzaktaki dağlar maviye ve soluğa döner
             RenderSettings.fog = true;
