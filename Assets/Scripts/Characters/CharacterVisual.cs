@@ -163,6 +163,22 @@ namespace Oyun
         /// Bazı modeller (Blender'dan gelenler) ters yöne bakar. Animator'ün gövde yönünü karakterin yönüyle karşılaştırıp
         /// modeli 90°'lik adımlarla döndürür: karakter her zaman baktığı/nişan aldığı yöne dönük olur.
         /// </summary>
+        /// <summary>Gövdenin gerçekte baktığı yön (omuzlardan). Animasyon karakteri döndürse bile doğru yönü verir.</summary>
+        public Vector3 BodyForward()
+        {
+            if (animator != null && animator.isHuman)
+            {
+                var ls = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                var rs = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                if (ls != null && rs != null)
+                {
+                    Vector3 body = Vector3.Cross(rs.position - ls.position, Vector3.up); body.y = 0f;
+                    if (body.sqrMagnitude > 0.0001f) return body.normalized;
+                }
+            }
+            return transform.forward;
+        }
+
         void FixModelFacing()
         {
             if (realModel == null || animator == null || !animator.isHuman) return;

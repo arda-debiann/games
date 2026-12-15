@@ -83,9 +83,9 @@ namespace Oyun
                     var b = mr.bounds;
                     Vector3 right = cam.transform.right * b.extents.magnitude;
                     float l = cam.WorldToViewportPoint(b.center - right).x, r = cam.WorldToViewportPoint(b.center + right).x;
-                    float width = Mathf.Abs(r - l) * 0.75f; // extents çapraz: yaklaşık genişlik
+                    float width = Mathf.Abs(r - l) * 0.85f; // extents çapraz: yaklaşık genişlik
                     if (width > 0.3f) { transform.localScale *= 0.3f / width; width = 0.3f; }
-                    float half = width * 0.5f + 0.02f;
+                    float half = width * 0.5f + 0.05f;
                     float cx = Mathf.Clamp(vp.x, half, 1f - half), cy = Mathf.Clamp(vp.y, 0.08f, 0.76f); // üstteki can barlarının altında kalsın
                     if (!Mathf.Approximately(cx, vp.x) || !Mathf.Approximately(cy, vp.y))
                         transform.position = cam.ViewportToWorldPoint(new Vector3(cx, cy, vp.z));

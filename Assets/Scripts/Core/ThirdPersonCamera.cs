@@ -59,7 +59,9 @@ namespace Oyun
         }
 
         /// <summary>Sonuç ekranı: karaktere yakından bakar (ölü olsa bile ölüm kamerasına geçmez).</summary>
-        public bool Showcase;
+        public bool Showcase { get => showcase; set { showcase = value; showFront = Vector3.zero; } }
+        bool showcase;
+        Vector3 showFront;
 
         public void SnapBehind(Transform target)
         {
@@ -85,7 +87,12 @@ namespace Oyun
             if (Showcase)
             {
                 // Sonuç ekranı: karaktere önden bak, karakter ekranın sol tarafında kalsın (sağda istatistik paneli var)
-                Vector3 front = Target.forward; front.y = 0f;
+                if (targetFighter == null || targetFighter.transform != Target) targetFighter = Target.GetComponent<Fighter>();
+                Vector3 front = targetFighter != null && targetFighter.Visual != null ? targetFighter.Visual.BodyForward() : Target.forward;
+                front.y = 0f;
+                // Yön yumuşak değişsin (animasyon sallanınca kamera titremesin)
+                showFront = showFront.sqrMagnitude < 0.01f ? front : Vector3.Slerp(showFront, front, Time.unscaledDeltaTime * 3f);
+                front = showFront; front.y = 0f;
                 if (front.sqrMagnitude < 0.01f) front = Vector3.forward;
                 front.Normalize();
                 Vector3 camRight = Vector3.Cross(Vector3.up, -front);
