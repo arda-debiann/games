@@ -25,6 +25,9 @@ namespace Oyun.EditorTools
 
         static OyunProjectSetup()
         {
+            // Oyun kodla ürettiği malzeme/mesh'leri statik önbellekte tutuyor. "Domain reload" kapalıysa
+            // ikinci Play'de önbellekte silinmiş malzemeler kalır ve kayalar PEMBE görünür. Bu yüzden her zaman açık tut.
+            if (EditorSettings.enterPlayModeOptionsEnabled) EditorSettings.enterPlayModeOptionsEnabled = false;
             EditorApplication.delayCall += () =>
             {
                 if (SessionState.GetBool(DoneKey, false)) return;

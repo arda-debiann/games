@@ -13,7 +13,7 @@ namespace Oyun
         public static Material Lit(Color color, float smoothness = 0.3f, Color? emission = null, float metallic = 0f)
         {
             string key = $"L{color}{smoothness}{emission}{metallic}";
-            if (cache.TryGetValue(key, out var m)) return m;
+            if (cache.TryGetValue(key, out var m) && m != null) return m; // silinmiş malzemeyi tekrar verme (pembe görünür)
             m = new Material(LitShader) { name = "Lit_" + cache.Count };
             m.SetColor("_BaseColor", color);
             m.SetColor("_Color", color);
@@ -37,7 +37,7 @@ namespace Oyun
         public static Material Textured(string name, Color fallback, float tiling, float smoothness = 0.25f)
         {
             string key = $"X{name}{tiling}";
-            if (cache.TryGetValue(key, out var m)) return m;
+            if (cache.TryGetValue(key, out var m) && m != null) return m; // silinmiş malzemeyi tekrar verme (pembe görünür)
             var diff = Resources.Load<Texture2D>("Oyun/Textures/" + name + "_diff");
             if (diff == null) { m = Lit(fallback, smoothness); cache[key] = m; return m; }
 
@@ -62,7 +62,7 @@ namespace Oyun
         public static Material Transparent(Color color)
         {
             string key = $"T{color}";
-            if (cache.TryGetValue(key, out var m)) return m;
+            if (cache.TryGetValue(key, out var m) && m != null) return m; // silinmiş malzemeyi tekrar verme (pembe görünür)
             var urp = Shader.Find("Universal Render Pipeline/Unlit");
             if (urp != null)
             {

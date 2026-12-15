@@ -9,7 +9,7 @@ namespace Oyun
 
         public static Mesh Get(int variant)
         {
-            if (cache == null) cache = new Mesh[6];
+            if (cache == null || cache.Length != 6) cache = new Mesh[6];
             variant = Mathf.Abs(variant) % cache.Length;
             if (cache[variant] == null) cache[variant] = Build(variant * 17 + 3);
             return cache[variant];
