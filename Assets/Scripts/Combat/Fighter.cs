@@ -33,6 +33,9 @@ namespace Oyun
         public int Kills { get; set; }
         public int Deaths { get; set; }
         public float DamageDealt { get; set; }
+        /// <summary>Güç küresi: verilen hasar +%35. Hız küresi: hareket +%35.</summary>
+        public float PowerTimer { get; set; }
+        public float HasteTimer { get; set; }
 
         /// <summary>Nişan alınan dünya noktası. Oyuncuda nişangâhın gösterdiği yer, botta rakibin gövdesi.</summary>
         public Vector3 AimPoint { get; set; }
@@ -97,6 +100,7 @@ namespace Oyun
             verticalVelocity = 0f;
             AimPoint = position + facing * 10f + Vector3.up;
             slowTimer = stunTimer = burnTimer = shieldTimer = dashTimer = hoverTimer = 0f;
+            PowerTimer = HasteTimer = 0f;
             visual.SetShield(false);
             visual.SetDead(false);
         }
@@ -153,7 +157,7 @@ namespace Oyun
             Vector3 velocity = Vector3.zero;
             if (CanAct && !IsStunned && dashTimer <= 0f)
             {
-                float speed = CharacterRoster.MoveSpeed(Element) * (slowTimer > 0 ? slowFactor : 1f);
+                float speed = CharacterRoster.MoveSpeed(Element) * (slowTimer > 0 ? slowFactor : 1f) * (HasteTimer > 0f ? 1.35f : 1f);
                 velocity = moveInput * speed;
                 if (FaceAim)
                 {
@@ -200,6 +204,8 @@ namespace Oyun
                 shieldTimer -= dt;
                 if (shieldTimer <= 0f) { shieldFactor = 1f; visual.SetShield(false); }
             }
+            if (PowerTimer > 0f) PowerTimer -= dt;
+            if (HasteTimer > 0f) HasteTimer -= dt;
             if (burnTimer > 0f && !IsDead)
             {
                 burnTimer -= dt;
@@ -217,7 +223,8 @@ namespace Oyun
         void ApplyDamage(float baseDamage, Element sourceElement, Fighter attacker, bool showPopup)
         {
             if (IsDead || baseDamage <= 0f) return;
-            float dmg = baseDamage * ElementInfo.DamageMultiplier(sourceElement, Element) * CharacterRoster.Armor(Element) * shieldFactor;
+            float dmg = baseDamage * ElementInfo.DamageMultiplier(sourceElement, Element) * CharacterRoster.Armor(Element) * shieldFactor
+                        * (attacker != null && attacker.PowerTimer > 0f ? 1.35f : 1f);
             Health = Mathf.Max(0f, Health - dmg);
             Damaged?.Invoke(this, dmg);
             if (attacker != null)

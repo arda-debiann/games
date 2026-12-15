@@ -97,6 +97,7 @@ namespace Oyun
                 "Sol taraf joystick  •  Sağ tarafı kaydırarak nişan al  •  Sağdaki düğmeler yetenekler\n\n" +
                 "ELEMENTLER\n" +
                 "Su > Ateş > Hava > Toprak > Su   (güçlü olduğun elemente %25 fazla hasar)\n\n" +
+                "GÜÇ KÜRELERİ: yeşil can verir, kırmızı 8 sn fazla hasar, mavi 8 sn hız. Üstünden geç, al!\n\n" +
                 "ARENALAR\n" +
                 "Karakter seçim ekranında sağ üstten arena değiştir: Rüzgarlı Vadi veya Volkan Kalderası (lav göllerine girme, yakar!)";
             var ht = Ui.Text("Body", howRoot, new Vector2(0.5f, 0.5f), new Vector2(0, 30), new Vector2(1500, 640), how, 31);

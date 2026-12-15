@@ -31,6 +31,9 @@ namespace Oyun
         float orbitAngle;
         bool paused;
         bool autoTest;
+        float powerTimer;
+        int powerIndex;
+        static readonly Vector3[] PowerSpots = { new Vector3(0, 0, 6), new Vector3(0, 0, -6), new Vector3(8, 0, 13), new Vector3(-8, 0, -13) };
 
         void Start()
         {
@@ -204,6 +207,8 @@ namespace Oyun
             for (int i = 0; i < teamB.Count; i++)
                 teamB[i].ResetForRound(ArenaBuilder.SpawnPoint(1, i, teamB.Count), (centerA - centerB).normalized);
             SetCanAct(false);
+            PowerUp.ClearAll();
+            powerTimer = 12f;
             timeLeft = RoundTime;
             tpCamera.SnapBehind(player.transform);
 
@@ -309,6 +314,7 @@ namespace Oyun
             hud.SetCrosshairOnEnemy(playerController != null && playerController.Aimed != null && playerController.Aimed.Team != player.Team);
             // Telefonda temel saldırı düğmesini basılı tutunca seri atış
             if (roundActive && hud.SkillButtons[0].Held) player.TryUseSkill(0);
+            UpdatePowerUps();
 
             // Sen öldüysen ve takımında yaşayan varsa kamera onu izler
             if (roundActive && player.IsDead && (spectating == null || spectating.GetComponent<Fighter>().IsDead))
@@ -358,8 +364,25 @@ namespace Oyun
                 StartCoroutine(RoundRoutine());
         }
 
+        /// <summary>Raunt sırasında her 20 saniyede bir, iki takıma eşit uzaklıkta bir çift güç küresi çıkar.</summary>
+        void UpdatePowerUps()
+        {
+            if (!roundActive) return;
+            powerTimer -= Time.deltaTime;
+            if (powerTimer > 0f) return;
+            powerTimer = 20f;
+            var kind = (PowerUpKind)(powerIndex % 3);
+            // Çiftler ayna simetrik: (0,6)/(0,-6) ya da (8,13)/(-8,-13)
+            int pair = (powerIndex / 3) % 2;
+            PowerUp.Spawn(kind, PowerSpots[pair * 2]);
+            PowerUp.Spawn(kind, PowerSpots[pair * 2 + 1]);
+            powerIndex++;
+            hud.Flash(kind == PowerUpKind.Heal ? "ŞİFA KÜRESİ ÇIKTI" : kind == PowerUpKind.Power ? "GÜÇ KÜRESİ ÇIKTI" : "HIZ KÜRESİ ÇIKTI", 1.2f);
+        }
+
         void Cleanup()
         {
+            PowerUp.ClearAll();
             StopAllCoroutines();
             Time.timeScale = 1f;
             roundActive = false;

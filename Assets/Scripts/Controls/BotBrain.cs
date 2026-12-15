@@ -157,6 +157,20 @@ namespace Oyun
                 }
             }
             if (dodgeTimer > 0f) { dodgeTimer -= Time.deltaTime; wish = dodgeDir * 1.5f + wish * 0.3f; }
+            // Yakındaki güç küresine koş (şifa sadece canı azsa)
+            PowerUp bestPu = null; float bestPd = 13f;
+            foreach (var pu in PowerUp.All)
+            {
+                if (pu == null || (pu.Kind == PowerUpKind.Heal && hpFrac > 0.7f)) continue;
+                float pd = Vector3.Distance(pu.transform.position, transform.position);
+                if (pd < bestPd) { bestPd = pd; bestPu = pu; }
+            }
+            if (bestPu != null && dodgeTimer <= 0f)
+            {
+                Vector3 toPu = bestPu.transform.position - transform.position; toPu.y = 0f;
+                wish = toPu.normalized * 1.4f + side * 0.2f;
+            }
+
             // Lav gölünden uzak dur
             foreach (var pool in LavaPool.All)
             {
