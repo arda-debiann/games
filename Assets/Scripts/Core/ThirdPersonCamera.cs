@@ -1,0 +1,116 @@
+using UnityEngine;
+
+namespace Oyun
+{
+    /// <summary>
+    /// Omuz üstü (third-person) kamera: karakterin arkasında ve hafif sağında durur.
+    /// Bakış: telefonda ekranın sağ yarısında parmak kaydırma, bilgisayarda fare.
+    /// Duvarın arkasına girince kamera öne yaklaşır (duvarın içinden görmez).
+    /// </summary>
+    public class ThirdPersonCamera : MonoBehaviour
+    {
+        public Transform Target;
+        public float Distance = 4.2f;
+        public Vector3 Shoulder = new Vector3(0.75f, 1.65f, 0f); // sağ omuz
+        public float MinPitch = -35f, MaxPitch = 60f;
+        public float Yaw, Pitch = 10f;
+
+        public Camera Cam { get; private set; }
+        float recoil;
+        float currentDistance;
+        Fighter self;
+
+        static readonly RaycastHit[] hits = new RaycastHit[16];
+
+        public static ThirdPersonCamera Setup()
+        {
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                cam = new GameObject("Main Camera").AddComponent<Camera>();
+                cam.tag = "MainCamera";
+                cam.gameObject.AddComponent<AudioListener>();
+            }
+            cam.fieldOfView = 62f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 250f;
+            cam.clearFlags = CameraClearFlags.Skybox;
+
+            var rig = new GameObject("CameraRig");
+            cam.transform.SetParent(rig.transform, false);
+            cam.transform.localPosition = Vector3.zero;
+            cam.transform.localRotation = Quaternion.identity;
+            if (cam.GetComponent<CameraShake>() == null) cam.gameObject.AddComponent<CameraShake>();
+            var tpc = rig.AddComponent<ThirdPersonCamera>();
+            tpc.Cam = cam;
+            rig.transform.position = new Vector3(0, 4, -10);
+            return tpc;
+        }
+
+        public void SnapBehind(Transform target)
+        {
+            Target = target;
+            self = target != null ? target.GetComponent<Fighter>() : null;
+            if (target != null) Yaw = target.eulerAngles.y;
+            Pitch = 8f;
+            currentDistance = Distance;
+        }
+
+        public void AddLook(Vector2 deltaDegrees)
+        {
+            Yaw += deltaDegrees.x;
+            Pitch = Mathf.Clamp(Pitch - deltaDegrees.y, MinPitch, MaxPitch);
+        }
+
+        /// <summary>Atış yapınca kamera hafif yukarı seker (geri tepme hissi).</summary>
+        public void Kick(float amount) => recoil += amount;
+
+        void LateUpdate()
+        {
+            if (Target == null) return;
+            float r = recoil;
+            recoil = Mathf.Lerp(recoil, 0f, Time.deltaTime * 12f);
+
+            Quaternion rot = Quaternion.Euler(Pitch - r, Yaw, 0f);
+            Vector3 pivot = Target.position + Vector3.up * Shoulder.y + rot * new Vector3(Shoulder.x, 0, 0);
+            Vector3 back = rot * Vector3.back;
+
+            // Kamera ile karakter arasına duvar girerse yaklaş
+            float wanted = Distance;
+            int n = Physics.SphereCastNonAlloc(pivot, 0.25f, back, hits, Distance, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                if (hits[i].collider.GetComponent<Fighter>() != null) continue;
+                wanted = Mathf.Min(wanted, Mathf.Max(0.6f, hits[i].distance));
+            }
+            currentDistance = wanted < currentDistance ? wanted : Mathf.Lerp(currentDistance, wanted, Time.deltaTime * 6f);
+
+            transform.position = pivot + back * currentDistance;
+            transform.rotation = rot;
+        }
+
+        /// <summary>Ekranın ortasındaki nişangâhın dünyada gösterdiği nokta.</summary>
+        public Vector3 AimPoint(out Fighter aimedFighter)
+        {
+            aimedFighter = null;
+            var ray = new Ray(transform.position, transform.forward);
+            int n = Physics.RaycastNonAlloc(ray, hits, 200f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            Vector3 point = ray.origin + ray.direction * 80f;
+            for (int i = 0; i < n; i++)
+            {
+                var f = hits[i].collider.GetComponent<Fighter>();
+                if (f != null && f == self) continue;
+                // kameranın arkasındaki karakterin önündeki engelleri sayma
+                if (hits[i].distance < currentDistance * 0.5f) continue;
+                if (hits[i].distance < best)
+                {
+                    best = hits[i].distance;
+                    point = hits[i].point;
+                    aimedFighter = f;
+                }
+            }
+            return point;
+        }
+    }
+}
