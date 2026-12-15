@@ -58,6 +58,9 @@ namespace Oyun
             return tpc;
         }
 
+        /// <summary>Sonuç ekranı: karaktere yakından bakar (ölü olsa bile ölüm kamerasına geçmez).</summary>
+        public bool Showcase;
+
         public void SnapBehind(Transform target)
         {
             Target = target;
@@ -84,7 +87,7 @@ namespace Oyun
 
             // Ölünce kamera yukarı ve geri çekilir (cesedin üstündeki kaya/ateş ekranı kapatmasın)
             if (targetFighter == null || targetFighter.transform != Target) targetFighter = Target.GetComponent<Fighter>();
-            float deathK = targetFighter != null && targetFighter.IsDead ? 1f : 0f;
+            float deathK = !Showcase && targetFighter != null && targetFighter.IsDead ? 1f : 0f;
             deathBlend = Mathf.MoveTowards(deathBlend, deathK, Time.deltaTime * 1.5f);
 
             Quaternion rot = Quaternion.Euler(Mathf.Lerp(Pitch - r, 40f, deathBlend), Yaw, 0f);

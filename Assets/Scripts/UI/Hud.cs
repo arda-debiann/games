@@ -511,8 +511,9 @@ namespace Oyun
             resultSub.supportRichText = true;
             // İstatistik tablosu: her sütun ayrı yazı (hizalı dursun)
             string[] heads = { "OYUNCU", "ELEME", "ÖLÜM", "HASAR", "İYİLEŞ.", "YETENEK", "SKOR" };
-            float[] colX = { -330f, -20f, 90f, 210f, 340f, 460f, 570f };
-            float[] colW = { 520f, 110f, 110f, 130f, 130f, 120f, 110f };
+            // Panel 1200 genişlik (-600..600): tüm sütunlar içinde kalsın
+            float[] colX = { -400f, -150f, -40f, 80f, 210f, 340f, 465f };
+            float[] colW = { 360f, 110f, 110f, 130f, 130f, 130f, 110f };
             System.Array.Resize(ref statColsExt, heads.Length);
             for (int i = 0; i < heads.Length; i++)
             {

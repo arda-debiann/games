@@ -30,7 +30,7 @@ namespace Oyun
         MenuUi menu;
         float orbitAngle;
         bool paused;
-        bool autoTest;
+        bool autoTest, forceWin;
         float powerTimer;
         int powerIndex;
         MapEvents mapEvents;
@@ -75,6 +75,7 @@ namespace Oyun
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oyunAutoTest") >= 0)
             {
                 autoTest = true;
+                forceWin = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oyunForceWin") >= 0;
                 teamSize = 4;
                 menu.Hide();
                 StartMatch(Element.Fire);
@@ -368,6 +369,9 @@ namespace Oyun
 
             if (!roundActive) return;
             timeLeft -= Time.deltaTime;
+            // Test: "-oyunForceWin" ile her raundun 25. saniyesinde rakipler elenir (zafer ekranını denemek için)
+            if (forceWin && RoundTime - timeLeft > 25f)
+                foreach (var e in teamB.ToArray()) if (!e.IsDead) e.TakeHit(99999f, player);
             if (timeLeft <= 0f)
                 EndRound(TeamHealth(teamA) >= TeamHealth(teamB));
         }
@@ -436,18 +440,22 @@ namespace Oyun
             Fighter hero = player;
             if (hero.IsDead) foreach (var f in teamA) if (!f.IsDead) { hero = f; break; }
             PlayerController.InputEnabled = false;
+            // Herkes öldüyse kendi karakterin ayağa kalkıp yenilgi pozunu verir (sadece görüntü; istatistik değişmez)
+            if (hero.IsDead && hero.Visual != null) hero.Visual.SetDead(false);
+            tpCamera.Showcase = true;
             tpCamera.Target = hero.transform;
             Vector3 fwd = hero.Facing; fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             tpCamera.Yaw = Quaternion.LookRotation(-fwd).eulerAngles.y + 25f; // önden, hafif yandan
             tpCamera.Pitch = 6f;
-            if (hero.Visual != null) hero.Visual.PlayEndPose(won && !hero.IsDead);
+            if (hero.Visual != null) hero.Visual.PlayEndPose(won);
             // takım arkadaşları da sevinsin / üzülsün
             foreach (var f in won ? teamA : teamB) if (f != hero && f.Visual != null) f.Visual.PlayEndPose(true);
         }
 
         void Cleanup()
         {
+            if (tpCamera != null) tpCamera.Showcase = false;
             StopWorldEffects();
             PlayerController.InputEnabled = true;
             PowerUp.ClearAll();
