@@ -270,11 +270,11 @@ namespace Oyun
             if (models == null || models.Length == 0) return null;
             var prefab = models[Mathf.Abs(index) % models.Length];
             var go = Object.Instantiate(prefab, pos, Quaternion.Euler(0, yaw, 0), root);
-            var b = Bounds(go);
+            var b = MeasureBounds(go);
             float current = byHeight ? b.size.y : Mathf.Max(b.size.x, b.size.y, b.size.z);
             if (current > 0.001f) go.transform.localScale *= size / current;
             // Modelin dibini zemine oturt
-            b = Bounds(go);
+            b = MeasureBounds(go);
             go.transform.position += Vector3.up * (pos.y - b.min.y);
             foreach (var r in go.GetComponentsInChildren<Renderer>()) r.allowOcclusionWhenDynamic = true;
             if (collider)
@@ -285,7 +285,7 @@ namespace Oyun
             return go;
         }
 
-        static Bounds Bounds(GameObject go)
+        static Bounds MeasureBounds(GameObject go)
         {
             var rs = go.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);

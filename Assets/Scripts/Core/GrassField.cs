@@ -58,7 +58,7 @@ namespace Oyun
                         foreach (var mat in mats) if (mat != null) mat.enableInstancing = true;
                         var local = rootInv * mf.transform.localToWorldMatrix;
                         parts.Add((mf.sharedMesh, mats, local));
-                        tris += mf.sharedMesh.triangles.Length / 3;
+                        for (int sm = 0; sm < mf.sharedMesh.subMeshCount; sm++) tris += (int)mf.sharedMesh.GetIndexCount(sm) / 3;
                         var b = mf.sharedMesh.bounds;
                         minY = Mathf.Min(minY, local.MultiplyPoint3x4(b.min).y);
                         maxY = Mathf.Max(maxY, local.MultiplyPoint3x4(b.max).y);
@@ -89,7 +89,7 @@ namespace Oyun
                         batches.Add(new Batch
                         {
                             Mesh = part.mesh, SubMesh = s, Local = part.local, Owner = k,
-                            Params = new RenderParams(part.mats[s]) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true },
+                            Params = new RenderParams(part.mats[s]) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, worldBounds = new Bounds(Vector3.zero, Vector3.one * 300f) },
                         });
                     }
             }
