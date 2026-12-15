@@ -472,8 +472,9 @@ namespace Oyun
             if (!Mathf.Approximately(skillAlpha, wantAlpha))
             {
                 skillAlpha = Mathf.MoveTowards(skillAlpha, wantAlpha, Time.unscaledDeltaTime * 4f);
-                foreach (var b in SkillButtons)
+                foreach (var b in new System.Collections.Generic.List<SkillButton>(SkillButtons) { JumpButton })
                 {
+                    if (b == null) continue;
                     var cg = b.GetComponent<CanvasGroup>();
                     if (cg == null) cg = b.gameObject.AddComponent<CanvasGroup>();
                     cg.alpha = skillAlpha;
