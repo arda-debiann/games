@@ -44,6 +44,7 @@ namespace Oyun.EditorTools
             EnsureUrp();
             EnsureScene();
             EnsureAlwaysIncludedShaders();
+            EnsurePlayerSettings();
             AssetDatabase.SaveAssets();
             Debug.Log("[OYUN] Kurulum tamam. Arena sahnesinde Play'e bas.");
         }
@@ -100,6 +101,17 @@ namespace Oyun.EditorTools
                 scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
                 EditorBuildSettings.scenes = scenes.ToArray();
             }
+        }
+
+        /// <summary>
+        /// Windows sürümü DirectX 11 kullanır: editör de DX11 ile çalıştığı için oyun editördeki gibi görünür.
+        /// (Radeon 610M gibi dahili kartlarda DX12 ile arazi/zemin çizilmeyebiliyor.)
+        /// </summary>
+        static void EnsurePlayerSettings()
+        {
+            var t = UnityEditor.BuildTarget.StandaloneWindows64;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(t, false);
+            PlayerSettings.SetGraphicsAPIs(t, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
         }
 
         static void EnsureAlwaysIncludedShaders()

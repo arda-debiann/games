@@ -33,7 +33,7 @@ public class ArenaAssetPostprocessor : AssetPostprocessor
         return null;
     }
 
-    public override uint GetVersion() => 5;
+    public override uint GetVersion() => 6;
 
     // ---------- Dokular ----------
     void OnPreprocessTexture()
@@ -81,6 +81,9 @@ public class ArenaAssetPostprocessor : AssetPostprocessor
             var prop = typeof(ModelImporter).GetProperty("generateMeshLods");
             if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool)) prop.SetValue(assetImporter, true);
         }
+        // Kayalar oyunda carpisma (MeshCollider) aliyor: derlenmis oyunda mesh okunabilir olmali, yoksa
+        // "CollisionMeshData couldn't be created" olur ve karakterler kayalarin icinden gecer.
+        if (cat == "Rocks") ((ModelImporter)assetImporter).isReadable = true;
         if (!assetImporter.importSettingsMissing) return;
         var mi = (ModelImporter)assetImporter;
         mi.useFileScale = true;
@@ -90,7 +93,7 @@ public class ArenaAssetPostprocessor : AssetPostprocessor
         mi.importCameras = false;
         mi.importLights = false;
         mi.addCollider = false;
-        mi.isReadable = false;
+        mi.isReadable = cat == "Rocks";
         mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
         mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
     }
