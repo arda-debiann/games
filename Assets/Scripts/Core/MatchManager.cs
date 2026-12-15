@@ -371,7 +371,8 @@ namespace Oyun
             timeLeft -= Time.deltaTime;
             // Test: "-oyunForceWin" ile her raundun 25. saniyesinde rakipler elenir (zafer ekranını denemek için)
             if (forceWin && RoundTime - timeLeft > 25f)
-                foreach (var e in teamB.ToArray()) if (!e.IsDead) e.TakeHit(99999f, player);
+                foreach (var e in teamB.ToArray())
+                    for (int k = 0; k < 6 && !e.IsDead; k++) e.TakeHit(e.Health + 50f, null); // istatistiği şişirmesin
             if (timeLeft <= 0f)
                 EndRound(TeamHealth(teamA) >= TeamHealth(teamB));
         }

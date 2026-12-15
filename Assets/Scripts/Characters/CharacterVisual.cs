@@ -271,26 +271,26 @@ namespace Oyun
             var m = ps.main;
             m.loop = true;
             m.simulationSpace = ParticleSystemSimulationSpace.World;
-            m.maxParticles = VfxFactory.Density < 1f ? 40 : 90;
+            m.maxParticles = VfxFactory.Density < 1f ? 30 : 80;
             m.startColor = new ParticleSystem.MinMaxGradient(ca, cb);
             switch (e)
             {
                 case Element.Fire:
                     m.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 1f);
-                    m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f); m.gravityModifier = -0.5f; break;
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.11f, 0.29f); m.gravityModifier = -0.5f; break;
                 case Element.Water:
                     m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.8f);
-                    m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.13f); m.gravityModifier = 0.6f; break;
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.23f); m.gravityModifier = 0.6f; break;
                 case Element.Earth:
                     m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.7f);
-                    m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.18f); m.gravityModifier = 0.9f; break;
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.11f, 0.32f); m.gravityModifier = 0.9f; break;
                 default:
                     m.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.6f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.5f);
-                    m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f); m.gravityModifier = -0.1f; break;
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.22f); m.gravityModifier = -0.1f; break;
             }
             var em = ps.emission;
-            em.rateOverTime = VfxFactory.N(5f);
-            em.rateOverDistance = VfxFactory.N(e == Element.Air ? 4f : 3f);
+            em.rateOverTime = VfxFactory.N(10f);
+            em.rateOverDistance = VfxFactory.N(e == Element.Air ? 7f : 6f);
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.55f; sh.radiusThickness = 0.3f;
             if (e == Element.Air)
             {
@@ -319,7 +319,7 @@ namespace Oyun
             {
                 auraBoost -= dt;
                 var em = bodyAura.emission;
-                em.rateOverTime = auraBoost > 0f ? VfxFactory.N(45f) : VfxFactory.N(5f);
+                em.rateOverTime = auraBoost > 0f ? VfxFactory.N(50f) : VfxFactory.N(10f);
             }
         }
 

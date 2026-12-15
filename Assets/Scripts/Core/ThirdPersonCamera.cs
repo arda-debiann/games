@@ -82,6 +82,19 @@ namespace Oyun
         void LateUpdate()
         {
             if (Target == null) return;
+            if (Showcase)
+            {
+                // Sonuç ekranı: karaktere önden bak, karakter ekranın sol tarafında kalsın (sağda istatistik paneli var)
+                Vector3 front = Target.forward; front.y = 0f;
+                if (front.sqrMagnitude < 0.01f) front = Vector3.forward;
+                front.Normalize();
+                Vector3 camRight = Vector3.Cross(Vector3.up, -front);
+                Vector3 want = Target.position + front * 3.6f + Vector3.up * 1.6f - camRight * 0.4f;
+                Vector3 look = Target.position + Vector3.up * 1.15f + camRight * 1.5f;
+                transform.position = Vector3.Lerp(transform.position, want, Time.unscaledDeltaTime * 4f);
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look - transform.position), Time.unscaledDeltaTime * 4f);
+                return;
+            }
             float r = recoil;
             recoil = Mathf.Lerp(recoil, 0f, Time.deltaTime * 12f);
 

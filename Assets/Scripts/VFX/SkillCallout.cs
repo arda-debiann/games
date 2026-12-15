@@ -36,7 +36,7 @@ namespace Oyun
             tm.text = skillName.ToUpper(new System.Globalization.CultureInfo("tr-TR"));
             tm.font = Ui.DefaultFont;
             tm.fontSize = 64;
-            tm.characterSize = ultimate ? 0.06f : 0.045f;
+            tm.characterSize = ultimate ? 0.048f : 0.04f;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.BoldAndItalic;
@@ -52,8 +52,8 @@ namespace Oyun
             go.transform.position = caster.transform.position + Vector3.up * 3.1f;
             // İlk "pat" büyümesi de uzaklığa göre: yakındaki karakterde ekranı kaplamasın
             var cam0 = Camera.main;
-            float k0 = cam0 != null ? Mathf.Clamp(Vector3.Distance(cam0.transform.position, go.transform.position) / 14f, 0.35f, 2.5f) : 1f;
-            go.transform.localScale = Vector3.one * 1.3f * k0;
+            float k0 = cam0 != null ? Mathf.Clamp(Vector3.Distance(cam0.transform.position, go.transform.position) / 14f, 0.2f, 1.6f) : 1f;
+            go.transform.localScale = Vector3.one * 1.15f * k0;
         }
 
         void LateUpdate()
@@ -63,7 +63,7 @@ namespace Oyun
             // Önce büyük "pat" diye çıkar, sonra normale iner
             var cam = Camera.main;
             // Uzaklığa göre ölçek: ekranda hep aynı, makul boyutta kalsın (yakındaki yazı ekranı kaplamasın)
-            float distK = cam != null ? Mathf.Clamp(Vector3.Distance(cam.transform.position, transform.position) / 14f, 0.35f, 2.5f) : 1f;
+            float distK = cam != null ? Mathf.Clamp(Vector3.Distance(cam.transform.position, transform.position) / 14f, 0.2f, 1.6f) : 1f;
             transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, baseScale * distK, Time.deltaTime * 12f);
             if (cam != null)
             {
