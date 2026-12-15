@@ -324,7 +324,7 @@ namespace Oyun
             if (roundActive && player.IsDead && (spectating == null || spectating.GetComponent<Fighter>().IsDead))
             {
                 foreach (var f in teamA)
-                    if (!f.IsDead) { spectating = f.transform; tpCamera.Target = spectating; hud.Flash("İZLİYORSUN: " + f.DisplayName, 1.2f); break; }
+                    if (!f.IsDead) { spectating = f.transform; tpCamera.Target = spectating; hud.SetSpectating(f.DisplayName); break; }
             }
 
             if (!roundActive) return;

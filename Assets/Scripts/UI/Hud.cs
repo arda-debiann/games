@@ -37,6 +37,11 @@ namespace Oyun
         public Action<Element> CharacterChosen;
         public Action<int> ModeChosen;
         public Action ArenaPressed;
+        Text spectateText;
+        float skillAlpha = 1f;
+
+        /// <summary>Ölünce altta küçük "İzliyorsun: X" yazısı (ekranın ortasını kapatmaz). Boş = gizle.</summary>
+        public void SetSpectating(string name) { if (spectateText != null) spectateText.text = string.IsNullOrEmpty(name) ? "" : "İZLİYORSUN: " + name; }
         /// <summary>Dokunmatik ekran var mı? Yoksa (bilgisayar) joystick ve zıplama düğmesi gizlenir.</summary>
         public static bool TouchMode =>
 #if ENABLE_INPUT_SYSTEM
@@ -88,6 +93,8 @@ namespace Oyun
             comboText.fontStyle = FontStyle.BoldAndItalic;
             comboText.color = new Color(1f, 0.85f, 0.25f);
             // Kim elendi yazısı
+            spectateText = Ui.Text("Spectate", battleRoot, new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(900, 50), "", 30);
+            spectateText.color = new Color(0.8f, 0.9f, 1f, 0.9f);
             killText = Ui.Text("Kill", battleRoot, new Vector2(0.5f, 1), new Vector2(0, -215), new Vector2(900, 50), "", 34);
             feedText = Ui.Text("Feed", battleRoot, new Vector2(1, 1), new Vector2(-260, -260), new Vector2(460, 200), "", 28, TextAnchor.UpperRight);
             feedText.supportRichText = true;
@@ -460,6 +467,19 @@ namespace Oyun
         public void UpdateBattle(Fighter player, System.Collections.Generic.List<Fighter> allies, System.Collections.Generic.List<Fighter> enemies, float timeLeft, int playerWins, int enemyWins)
         {
             SetHp(playerHp, playerHpLag, player.Health / player.MaxHealth);
+            // Ölüyken yetenek düğmeleri soluk
+            float wantAlpha = player.IsDead ? 0.25f : 1f;
+            if (!Mathf.Approximately(skillAlpha, wantAlpha))
+            {
+                skillAlpha = Mathf.MoveTowards(skillAlpha, wantAlpha, Time.unscaledDeltaTime * 4f);
+                foreach (var b in SkillButtons)
+                {
+                    var cg = b.GetComponent<CanvasGroup>();
+                    if (cg == null) cg = b.gameObject.AddComponent<CanvasGroup>();
+                    cg.alpha = skillAlpha;
+                }
+            }
+            if (!player.IsDead && spectateText != null && spectateText.text.Length > 0) spectateText.text = "";
             // Sağdaki bar: rakip takımın toplam canı
             float sum = 0f, max = 0f;
             foreach (var e in enemies) { sum += e.Health; max += e.MaxHealth; }
