@@ -50,7 +50,10 @@ namespace Oyun
             c.baseScale = 1f;
             tm.color = c.color;
             go.transform.position = caster.transform.position + Vector3.up * 3.1f;
-            go.transform.localScale = Vector3.one * 1.6f;
+            // İlk "pat" büyümesi de uzaklığa göre: yakındaki karakterde ekranı kaplamasın
+            var cam0 = Camera.main;
+            float k0 = cam0 != null ? Mathf.Clamp(Vector3.Distance(cam0.transform.position, go.transform.position) / 14f, 0.35f, 2.5f) : 1f;
+            go.transform.localScale = Vector3.one * 1.3f * k0;
         }
 
         void LateUpdate()

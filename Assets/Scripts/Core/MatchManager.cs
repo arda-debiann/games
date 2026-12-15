@@ -108,6 +108,7 @@ namespace Oyun
             // Özel yetenek ve ultide yeteneğin adı karakterin üstünde belirir (temel saldırıda değil, ekran dolmasın)
             // Kendi yazın ekranın ortasını kapatıyordu: sadece başkalarınınkini göster; atılmada yazı yok
             if (index == 0 || f.IsLocal || f.Skills[index].Kind == SkillKind.Dash) return;
+            if (tpCamera != null && tpCamera.Target == f.transform) return; // izlenen arkadaşın yazısı da ekranı kapatmasın
             var cam = Camera.main;
             if (cam != null && (f.transform.position - cam.transform.position).sqrMagnitude > 45f * 45f) return;
             SkillCallout.Spawn(f, f.Skills[index].Name, f.Skills[index].IsUltimate);
