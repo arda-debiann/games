@@ -141,7 +141,7 @@ namespace Oyun.EditorTools
             ctrl.parameters = ps;
 
             string[] noWeapons = { "sword", "gun", "pistol", "rifle", "crouch" };
-            var idle = Pick(clips, new[] { "idle_loop", "idle" }, new[] { "crouch", "sword", "gun", "pistol", "sit", "talk" });
+            var idle = Pick(clips, new[] { "idle_loop", "idle" }, new[] { "crouch", "sword", "gun", "pistol", "sit", "talk", "torch", "spell", "swim" });
             var run = Pick(clips, new[] { "running", "run", "jog_fwd", "jog", "sprint" }, new[] { "back", "bwd", "left", "right", "gun", "pistol", "strafe" });
             var back = Pick(clips, new[] { "jog_bwd", "run_back", "running backward", "walk_bwd", "backward" }, noWeapons);
             var left = Pick(clips, new[] { "left strafe", "strafe_left", "strafe left", "jog_left", "left" }, noWeapons.Concat(new[] { "turn", "hand", "1h" }).ToArray());
